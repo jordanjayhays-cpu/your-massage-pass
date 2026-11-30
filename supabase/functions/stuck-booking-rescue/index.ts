@@ -69,6 +69,15 @@
 //   you left off" hours later. When marketing_status cannot be read, the
 //   nudge is not sent. A, B, C and D are about a request the customer has
 //   open (alternatives, studio reminders), not promotions, and are unchanged.
+// v16 (30 Nov, Massage Club Manila phase 1; review of P1): every timer here
+//   is Madrid's (EUR prices, the +34 WhatsApp link, Spanish studio templates,
+//   09:00-21:00 Madrid), so only Madrid requests (whatsapp_requests.market
+//   'mad') are read. A request of any other market is never touched, not even
+//   by id (it is listed under leftAlone with the reason), and match_studios is
+//   never asked for Madrid studios on its behalf (no all-Madrid fallback for
+//   it). Until the markets migration is applied the column does not exist:
+//   the read is made again without it and every request is Madrid's, so
+//   Madrid runs exactly as in v15 on either database.
 //   GET ?key=<CRON_KEY>[&dry=1][&id=<request id>]
 
 import { marketingBlocked } from "../consent/status.ts";
@@ -187,7 +196,27 @@ async function resolveArea(r: any, H: Record<string, string>): Promise<string> {
   return "";
 }
 
+// v16: a request's market ('mad' when blank: every row before the markets
+// migration), and PostgREST's "no such column" for it.
+const marketOf = (r: any): string => String(r?.market ?? "").trim().toLowerCase() || "mad";
+const noMarketColumn = (out: unknown): boolean => {
+  const s = typeof out === "string" ? out : JSON.stringify(out ?? "");
+  return /42703|PGRST204/.test(s) && /\bmarket\b/.test(s);
+};
+// v16: the request list, with the market column (and the Madrid filter).
+// On a database without the column, the same read v15 made.
+async function readRequests(url: string, H: Record<string, string>): Promise<any[]> {
+  const out = await (await fetch(url, { headers: H })).json().catch(() => []);
+  if (Array.isArray(out)) return out;
+  if (!noMarketColumn(out)) return [];
+  console.log("[rescue] whatsapp_requests.market does not exist yet, every request is Madrid's");
+  const again = await (await fetch(url.replace(/,market(?=&|$)/, "").replace("&market=eq.mad", ""), { headers: H })).json().catch(() => []);
+  return Array.isArray(again) ? again : [];
+}
+
 async function rpcMatch(r: any, H: Record<string, string>, area: string | null, limit: number): Promise<Opt[]> {
+  // v16: Madrid's studios are only ever offered for a Madrid request.
+  if (marketOf(r) !== "mad") return [];
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/match_studios`, {
     method: "POST", headers: H,
     body: JSON.stringify({ p_area: area, p_want: r.service_name || null, p_exclude: r.partner_id || null, p_limit: limit }),
@@ -198,6 +227,7 @@ async function rpcMatch(r: any, H: Record<string, string>, area: string | null, 
 }
 
 // Area first, all-Madrid fallback — same behaviour as notify-whatsapp-request.
+// v16: Madrid requests only (rpcMatch gives nothing for any other market).
 async function matchStudios(r: any, H: Record<string, string>, limit = 3): Promise<{ picks: Opt[]; area: string }> {
   const area = await resolveArea(r, H);
   let picks = await rpcMatch(r, H, area || null, limit);
@@ -258,15 +288,22 @@ async function handleRequest(req: Request): Promise<Response> {
   // v10: everyone this run declined to talk to because we owe them an answer.
   const owedReport: any[] = [];
 
+  // v16: Madrid requests only (readRequests drops the column and the filter
+  // on a database that has no market column yet).
   const q = only
-    ? `${SUPABASE_URL}/rest/v1/whatsapp_requests?id=eq.${only}&select=${sel}`
-    : `${SUPABASE_URL}/rest/v1/whatsapp_requests?stage=in.(new,studio_asked,studio_replied,offered)&created_at=lt.${cutStuck}&created_at=gt.${cutMax}&select=${sel}&order=created_at.asc&limit=15`;
-  const rows = await (await fetch(q, { headers: H })).json().catch(() => []);
-  const due0 = (Array.isArray(rows) ? rows : []).filter((r: any) => !isTestContact(r.contact_email, r.first_name) && !isTestPhone(r.client_phone) && !["cancelled", "change_requested"].includes(String(r.customer_flag || "")));
+    ? `${SUPABASE_URL}/rest/v1/whatsapp_requests?id=eq.${only}&select=${sel},market`
+    : `${SUPABASE_URL}/rest/v1/whatsapp_requests?stage=in.(new,studio_asked,studio_replied,offered)&created_at=lt.${cutStuck}&created_at=gt.${cutMax}&select=${sel},market&market=eq.mad&order=created_at.asc&limit=15`;
+  const rows = await readRequests(q, H);
+  const leftAlone: any[] = [];
+  // v16: and each row checked again, whatever the database returned.
+  for (const r of rows.filter((x: any) => marketOf(x) !== "mad")) {
+    leftAlone.push({ id: r.id, name: r.first_name, why: `market ${marketOf(r)}: the rescue timers are Madrid's` });
+    console.log(`[rescue] #${r.id} left alone: market ${marketOf(r)}`);
+  }
+  const due0 = rows.filter((r: any) => marketOf(r) === "mad").filter((r: any) => !isTestContact(r.contact_email, r.first_name) && !isTestPhone(r.client_phone) && !["cancelled", "change_requested"].includes(String(r.customer_flag || "")));
   // v8: anyone who said no or cancel in the last day is left alone by every timer.
   // v9: so is anyone with a cancelled request in the last day.
   const due: any[] = [];
-  const leftAlone: any[] = [];
   for (const r of due0) {
     const ph = digitsOf(r.client_phone || "");
     if (ph && await customerSaidNo(ph, H)) { leftAlone.push({ id: r.id, name: r.first_name, why: "customer said no or cancel in the last 24h" }); console.log(`[rescue] #${r.id} left alone: customer said no`); continue; }

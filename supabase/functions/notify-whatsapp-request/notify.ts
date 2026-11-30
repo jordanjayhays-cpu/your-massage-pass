@@ -41,6 +41,13 @@
 //   intro and signature only for a number we have never written to. After
 //   every offer email a studio gets, Jordan gets a copy (wa-bot studio_copy).
 //   The builders are exported: stuck-booking-rescue sends this same email.
+// v19 (30 Nov, Massage Club Manila phase 1; review of P1): Madrid requests
+//   only. The whatsapp-request-alert trigger already fires only for market
+//   'mad' (migration 20261201_markets, WHEN clause); this is the second gate,
+//   so a trigger re-created without its WHEN (the key rotation re-creates it)
+//   never emails Madrid studios about a Manila request. Jordan is told once
+//   per such row, because it means the trigger lost its WHEN. A row with no
+//   market (before the migration) is Madrid's.
 
 let RESEND_API_KEY = "";
 // wa-bot's ops key, for the studio_copy card. Passed by the loader; falls back
@@ -509,6 +516,23 @@ export function start(opts: { resendKey: string; waToken: string; opsKey?: strin
   const { type, table, record } = payload;
   if (type !== "INSERT" || table !== "whatsapp_requests" || !record) return new Response("OK", { status: 200 });
   const r = record;
+  const market = String(r.market ?? "").trim().toLowerCase() || "mad";
+  if (market !== "mad") {
+    console.log(`[notify] #${r.id} market ${market}: not Madrid's, nothing sent (the trigger's WHEN should have stopped it)`);
+    await fetch("https://api.resend.com/emails", {
+      method: "POST", headers: { "Authorization": `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: FROM_EMAIL, to: TO_EMAILS,
+        subject: `Check the whatsapp-request-alert trigger: it fired for request #${r.id} (market ${market})`,
+        text: [
+          `notify-whatsapp-request was called for request #${r.id}, which belongs to market ${market}, not Madrid.`,
+          "Nothing was sent to any studio or customer. The database trigger should only fire for Madrid rows, so it has probably been re-created without its WHEN ((new.market = 'mad'::text)) clause.",
+          "Check the three AFTER INSERT triggers on whatsapp_requests and studio-email on bookings, and add the WHEN back.",
+        ].join("\n"),
+      }),
+    }).catch(() => null);
+    return new Response("OK", { status: 200 });
+  }
 
   const svcKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const H = { "apikey": svcKey, "Authorization": `Bearer ${svcKey}` };
