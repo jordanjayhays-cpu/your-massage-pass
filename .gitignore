@@ -23,3 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 tests/dispatch/_rest_pure.gen.ts
+
+# Env files
+.env
+.env.*
+!.env.example
