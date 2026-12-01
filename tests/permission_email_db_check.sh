@@ -129,6 +129,19 @@ expect_ok  mc "5 the service role reads the view" "set role service_role; select
   && ok "5 marketing_status counts the permission answer like any other" || ko "5 marketing_status counts the permission answer"
 
 # 6. DOWN, then apply again ----------------------------------------------------------------
+# 20261201's DOWN must refuse while this migration is applied (rollback order:
+# this DOWN first). Without the view's dependency on marketing_optins.market it
+# ran and silently dropped marketing_optins_permission_chk with the column.
+sed -n '/^-- DOWN-BEGIN$/,/^-- DOWN-END$/p' "$P1" | sed '1d;$d' | sed -E 's/^-- ?//' >"$WORK/p1_down.sql"
+"${PSQL[@]}" -d postgres -c "create database mc_p1down template mc" >/dev/null
+# (Section 4's Manila rows go too: 20261201's DOWN refuses while any exist, for its own reason.)
+"${PSQL[@]}" -d mc_p1down -c "delete from public.marketing_optins where source = 'permission_email' or market <> 'mad'; alter table public.permission_email_sends disable trigger permission_email_sends_frozen; delete from public.permission_email_sends;" >/dev/null
+if out=$("${PSQL[@]}" -d mc_p1down -f "$WORK/p1_down.sql" 2>&1); then ko "6 20261201's DOWN refuses while this migration is applied" "it ran"
+elif grep -q "depend" <<<"$out" && [ "$(val mc_p1down "select count(*) from pg_constraint where conname = 'marketing_optins_permission_chk'")" = 1 ] \
+     && [ "$(val mc_p1down "select to_regclass('public.markets') is not null")" = t ]; then
+  ok "6 20261201's DOWN refuses while this migration is applied (nothing dropped)"
+else ko "6 20261201's DOWN refuses while this migration is applied" "$(grep -m1 ERROR <<<"$out")"; fi
+"${PSQL[@]}" -d postgres -c "drop database mc_p1down" >/dev/null
 sed -n '/^-- DOWN-BEGIN$/,/^-- DOWN-END$/p' "$MIG" | sed '1d;$d' | sed -E 's/^-- ?//' >"$WORK/down.sql"
 if out=$("${PSQL[@]}" -d mc -f "$WORK/down.sql" 2>&1); then ko "6 DOWN refuses while answers exist" "it ran"
 elif grep -q "rollback refused" <<<"$out"; then ok "6 DOWN refuses while answers or sends exist"; else ko "6 DOWN refuses" "$(grep -m1 ERROR <<<"$out")"; fi
@@ -140,6 +153,14 @@ if "${PSQL[@]}" -d mc -f "$WORK/down.sql" >/dev/null 2>&1; then ok "6 DOWN runs 
   && [ "$(val mc "select to_regclass('public.permission_email_sends') is null and to_regclass('public.permission_email_status') is null")" = t ] \
   && ok "6 DOWN restores P1's two constraints byte for byte and removes the rest" || ko "6 DOWN restores P1's definitions"
 if "${PSQL[@]}" -d mc -f "$MIG" >/dev/null 2>&1; then ok "6 the migration applies again after DOWN"; else ko "6 the migration applies again after DOWN"; fi
+# Rollback in the documented order: this DOWN, then 20261201's, back to the pre-P1 copy.
+"${PSQL[@]}" -d postgres -c "create database mc_order template mc" >/dev/null
+"${PSQL[@]}" -d mc_order -c "delete from public.marketing_optins where market <> 'mad'" >/dev/null
+if "${PSQL[@]}" -d mc_order -f "$WORK/down.sql" >/dev/null 2>&1 && "${PSQL[@]}" -d mc_order -f "$WORK/p1_down.sql" >/dev/null 2>&1 \
+   && [ "$(val mc_order "select to_regclass('public.markets') is null and to_regclass('public.permission_email_sends') is null")" = t ]; then
+  ok "6 rollback in order (this DOWN, then 20261201's) runs and removes both"
+else ko "6 rollback in order"; fi
+"${PSQL[@]}" -d postgres -c "drop database mc_order" >/dev/null
 
 echo
 echo "permission_email_db_check: $pass passed, $fail failed"

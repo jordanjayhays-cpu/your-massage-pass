@@ -40,6 +40,8 @@ export const FILES: string[] = [
   "src/lib/marketingOptIn.ts",
   "src/components/BookFlowWizard.tsx",
   "src/pages/Unsubscribe.tsx",
+  // The one permission email's page (1 Dec).
+  "src/pages/OffersPermission.tsx",
   "src/pages/Privacy.tsx",
   // Added in the consent review fixes (19 Nov).
   "src/pages/LegalNotice.tsx",

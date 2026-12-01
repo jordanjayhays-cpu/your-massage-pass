@@ -74,7 +74,7 @@
          ping with the page address. The privacy page (section 9) says so, and
          it must stay true. ConsentBanner calls window.__mcLoadGtag() on Accept.
          Never on pages whose address carries a person's token or contact
-         (/unsubscribe, /review, /r/...): those addresses must not reach Google.
+         (/unsubscribe, /review, /r/..., /offers-permission): those addresses must not reach Google.
          KEEP IN SYNC with public/go.html and src/lib/clarity.ts (NO_TAG_PATHS). -->
     <script>
       window.dataLayer = window.dataLayer || [];
@@ -90,7 +90,7 @@
       (function () {
         function noTagPath() {
           var p = window.location.pathname;
-          return p === '/unsubscribe' || p.indexOf('/unsubscribe/') === 0 || p === '/review' || p.indexOf('/review/') === 0 || p.indexOf('/r/') === 0;
+          return p === '/unsubscribe' || p.indexOf('/unsubscribe/') === 0 || p === '/review' || p.indexOf('/review/') === 0 || p.indexOf('/r/') === 0 || p === '/offers-permission' || p.indexOf('/offers-permission/') === 0;
         }
         function optedOut() {
           // The personal analytics opt-out (?nt=1 sets localStorage "mc_nt").

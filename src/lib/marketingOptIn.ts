@@ -38,7 +38,8 @@ export type ConsentSource =
   | "profile"
   | "bot"
   | "quiz"
-  | "unsubscribe";
+  | "unsubscribe"
+  | "permission_email";
 export type ConsentLang = "en" | "es";
 
 /**
@@ -79,6 +80,59 @@ export const CONSENT_COPY = {
   },
 } as const;
 
+/**
+ * The one permission email (CLAUDE.md, the Kelly rule's one exception, Jordan,
+ * 1 Dec 2026): the page book.massageclub.io/offers-permission that its two
+ * buttons open. `notice` is saved word for word with the answer: it must be
+ * PERMISSION_WORDING in the consent function, letter for letter (the function
+ * refuses anything else). The question is about email only.
+ */
+export const PERMISSION_COPY = {
+  en: {
+    title: "Offers from Massage Club",
+    lead: "You booked a massage through Massage Club. One question, and your answer is saved only when you tap Save.",
+    notice:
+      "Would you like Massage Club to email you occasional offers: deals that studios give Massage Club customers, and new studios you can book? You can stop any time with the unsubscribe link in any offer email, or by writing to support@massageclub.io.",
+    yes: "Yes, send me offers",
+    no: "No thanks",
+    privacy: "Privacy",
+    pick: "Choose an answer above, then tap Save.",
+    picked: "Not saved yet. Tap Save to keep this answer, or choose the other one.",
+    save: "Save my answer",
+    saving: "Saving…",
+    savedYes: "Saved. We will email you occasional offers. You can stop any time with the unsubscribe link in any offer email, or by writing to support@massageclub.io.",
+    // Not "we will not ask again": every booking path asks (the Kelly rule), so
+    // a customer who books again is asked there. Only the email never repeats.
+    savedNo: "Saved. We will not send you offers, and we will not email you about this again.",
+    preview: "Preview: every check passed, and nothing was saved.",
+    broken: "That link did not work. Reply to our email, or write to support@massageclub.io, with your answer and we will note it.",
+    expired: "This link is too old to say yes. If you would like offers, write to support@massageclub.io.",
+    failed: "We could not save your answer. Please try again, or write to support@massageclub.io.",
+    pageTitle: "Offers · Massage Club",
+  },
+  es: {
+    title: "Ofertas de Massage Club",
+    lead: "Reservaste un masaje con Massage Club. Una pregunta, y tu respuesta solo se guarda cuando tocas Guardar.",
+    notice:
+      "¿Quieres que Massage Club te envíe por email ofertas de vez en cuando: descuentos que los centros dan a los clientes de Massage Club y nuevos centros donde reservar? Puedes darte de baja cuando quieras con el enlace de cualquier email de ofertas o escribiendo a support@massageclub.io.",
+    yes: "Sí, quiero ofertas",
+    no: "No, gracias",
+    privacy: "Privacidad",
+    pick: "Elige una respuesta arriba y toca Guardar.",
+    picked: "Aún no se ha guardado. Toca Guardar para quedarte con esta respuesta, o elige la otra.",
+    save: "Guardar mi respuesta",
+    saving: "Guardando…",
+    savedYes: "Guardado. Te enviaremos ofertas por email de vez en cuando. Puedes darte de baja cuando quieras con el enlace de cualquier email de ofertas o escribiendo a support@massageclub.io.",
+    // EN: "Saved. We will not send you offers, and we will not write to you about this again."
+    savedNo: "Guardado. No te enviaremos ofertas y no te volveremos a escribir sobre esto.",
+    preview: "Vista previa: todo está bien y no se ha guardado nada.",
+    broken: "Ese enlace no ha funcionado. Responde a nuestro email, o escribe a support@massageclub.io, con tu respuesta y la anotamos.",
+    expired: "Este enlace es demasiado antiguo para decir que sí. Si quieres recibir ofertas, escribe a support@massageclub.io.",
+    failed: "No se ha podido guardar tu respuesta. Inténtalo de nuevo o escribe a support@massageclub.io.",
+    pageTitle: "Ofertas · Massage Club",
+  },
+} as const;
+
 /** The notice exists in English and Spanish only: Spanish pages get Spanish, every other language English. */
 export function consentLang(raw?: string | null): ConsentLang {
   return String(raw || "").toLowerCase().startsWith("es") ? "es" : "en";
@@ -98,7 +152,7 @@ export type SaveConsentInput = {
   accessToken?: string | null;
 };
 
-export type ConsentResult = { ok: boolean; error?: string };
+export type ConsentResult = { ok: boolean; error?: string; preview?: boolean };
 
 type Deps = { fetchImpl?: typeof fetch; retryDelayMs?: number; accessToken?: string | null };
 
@@ -155,7 +209,7 @@ async function postOnce(body: Record<string, unknown>, fetchImpl: typeof fetch, 
       body: JSON.stringify(body),
     });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j && (j as { ok?: unknown }).ok === true) return { ok: true };
+    if (r.ok && j && (j as { ok?: unknown }).ok === true) return (j as { preview?: unknown }).preview === true ? { ok: true, preview: true } : { ok: true };
     const why = j && typeof (j as { error?: unknown }).error === "string" ? `:${(j as { error: string }).error}` : "";
     return { ok: false, error: `http_${r.status}${why}`.slice(0, 80) };
   } catch (e) {
@@ -240,6 +294,28 @@ export async function stopByContact(
   } else {
     trackEvent("consent_save_error", { meta: { source: "unsubscribe", choice: "withdraw", via: "form", error: res.error } });
     console.error("[consent] the typed unsubscribe was not saved", res.error);
+  }
+  return res;
+}
+
+/**
+ * The answer on the permission email's page. p is the sealed token from the
+ * email's link: the consent function reads whose email and which request
+ * from it, so nothing personal is sent from here. Never throws.
+ */
+export async function savePermission(
+  input: { choice: ConsentChoice; lang: ConsentLang; p: string },
+  deps: Deps = {},
+): Promise<ConsentResult> {
+  const p = (input.p || "").trim();
+  if (!/^y[a-p]{80,1200}$/.test(p)) return { ok: false, error: "bad_link" };
+  const body = { choice: input.choice, source: "permission_email", wording: PERMISSION_COPY[input.lang].notice, lang: input.lang, p };
+  const res = await postWithRetry(body, deps);
+  if (res.ok) {
+    trackEvent("consent_saved", { meta: { source: "permission_email", choice: input.choice } });
+  } else {
+    trackEvent("consent_save_error", { meta: { source: "permission_email", choice: input.choice, error: res.error } });
+    console.error("[consent] the permission answer was not saved", res.error);
   }
   return res;
 }

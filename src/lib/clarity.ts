@@ -29,10 +29,11 @@ function hasConsent(): boolean {
 
 /**
  * Pages whose address carries a person's token or contact (an unsubscribe
- * link, a review link, a WhatsApp booking card). Neither Clarity nor the
+ * link, a review link, a WhatsApp booking card, the permission email's
+ * link). Neither Clarity nor the
  * Google tag ever runs there (index.html keeps the same list).
  */
-export const NO_TAG_PATHS = ["/unsubscribe", "/review", "/r/"];
+export const NO_TAG_PATHS = ["/unsubscribe", "/review", "/r/", "/offers-permission"];
 export function isNoTagPath(path: string): boolean {
   return NO_TAG_PATHS.some((p) => (p.endsWith("/") ? path.startsWith(p) : path === p || path.startsWith(p + "/")));
 }

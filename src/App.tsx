@@ -101,6 +101,7 @@ function ToReserve({ src }: { src: string }) {
 
 import Review from "./pages/Review";
 import Unsubscribe from "./pages/Unsubscribe";
+import OffersPermission from "./pages/OffersPermission";
 import Privacy from "./pages/Privacy";
 import LegalNotice from "./pages/LegalNotice";
 import Terms from "./pages/Terms";
@@ -167,6 +168,9 @@ const App = () => (
               promotional email links here. A static path, so it wins over the
               /:studioId catch-all on every host. */}
           <Route path="/unsubscribe" element={<Unsubscribe />} />
+          {/* The one permission email's page (the Kelly rule's one exception,
+              Jordan, 1 Dec): a sealed token in the fragment, no tags. */}
+          <Route path="/offers-permission" element={<OffersPermission />} />
           {/* Desktop frame (F11, F12): SiteHeader and SiteFooter from 900px on
               these customer pages. Phones keep each page's own header. The app
               shell (AppLayout) draws its own header and footer. */}

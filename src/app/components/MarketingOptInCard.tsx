@@ -23,14 +23,17 @@ export function ConsentQuestion({
   onChange,
   disabled = false,
   className = "",
+  copy,
 }: {
   lang: ConsentLang;
   value: ConsentChoice | null;
   onChange: (v: ConsentChoice | null) => void;
   disabled?: boolean;
   className?: string;
+  /** Another approved notice with the same two buttons (the permission page's PERMISSION_COPY). */
+  copy?: { notice: string; yes: string; no: string; privacy: string };
 }) {
-  const c = CONSENT_COPY[lang];
+  const c = copy ?? CONSENT_COPY[lang];
   const btn = (v: ConsentChoice, label: string) => {
     const on = value === v;
     return (

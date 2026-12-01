@@ -68,10 +68,31 @@
 //     must be possible where the yes was given). From the site's pages only
 //     (Origin), at most 30 an hour from one IP. A forged one can only stop
 //     messages, never start them. Same rows as a withdraw.
+//   POST { choice, source: "permission_email", wording, lang, p }
+//     The one permission email (CLAUDE.md, the Kelly rule's one exception,
+//     Jordan, 1 Dec 2026), from book.massageclub.io/offers-permission. p is
+//     the sealed token the email's two links carry (AES-GCM, its own key
+//     derivation, letters only): it says whose email and which of the four
+//     requests, so the browser names nobody. wording must be
+//     PERMISSION_WORDING. Saved with channel 'email' (the question is about
+//     email only). A yes needs a link at most PERMISSION_YES_DAYS old; a no
+//     is always taken. A preview link (sent only to Jordan) checks everything
+//     and saves nothing. Jordan is emailed each real answer.
+//   POST { action: "permission_send", request_id, mode, lang? }  header x-cron-key
+//     Builds the permission email for one of the four requests and, by mode:
+//     "dry_run" (default) returns it with the token masked, sends nothing;
+//     "preview" sends it to jordan@massageclub.io with a preview link;
+//     "send" sends it to the customer, 09:00-21:00 Madrid only, after
+//     claiming the request in permission_email_sends (the never-twice guard:
+//     a second send for the same request is refused by the primary key).
+//     Refused for a test contact, a malformed or ambiguous email, anyone who
+//     already said no or stop on any address, or already said yes. The key is
+//     app_secrets CRON_KEY (or start({ cronKey })), so the SQL editor can call
+//     it through pg_net without anyone seeing the key (SEND_PLAN).
 //   Errors: 400 bad input, 403 bad origin, signature or no matching request,
-//   404 unknown token, 405 wrong method, 429 too many answers, 500
-//   { ok: false } when the row could not be written (and Jordan is emailed,
-//   except for test contacts).
+//   404 unknown token, 405 wrong method, 410 a permission yes link too old,
+//   429 too many answers, 500 { ok: false } when the row could not be written
+//   (and Jordan is emailed, except for test contacts).
 //
 // Other functions build every promotional email with promoParts() below (the
 // "Publicidad" label, the one-tap link and support@massageclub.io), and ask
@@ -90,14 +111,17 @@ const UNSUB_PAGE = "https://book.massageclub.io/unsubscribe";
 let RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") || "";
 let SIGN_KEY = Deno.env.get("MC_SIGN_KEY") || "";
 let IP_KEY = Deno.env.get("MC_IP_HASH_KEY") || "";
+let CRON_KEY = "";
 const svc = () => Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+let nowMs = () => Date.now();
 const H = () => ({ apikey: svc(), Authorization: `Bearer ${svc()}`, "Content-Type": "application/json" });
 
 export const ALLOWED_ORIGINS = ["https://book.massageclub.io", "https://your-massage-pass-o5fo.vercel.app"];
 // Where a website answer can come from (marketing_optins_source_chk). 'bot'
 // is written by wa-bot itself (the WhatsApp sender is the proof), never
 // through here, and 'unsubscribe' only by the withdraw path below.
-export const CHOICE_SOURCES = ["go_page", "studio_booking", "studio_request", "payment", "review_page", "profile", "quiz"];
+// 'permission_email' needs migration 20261202_permission_email.sql.
+export const CHOICE_SOURCES = ["go_page", "studio_booking", "studio_request", "payment", "review_page", "profile", "quiz", "permission_email"];
 const REQUEST_SOURCES = ["go_page", "studio_request"];
 const BOOKING_SOURCES = ["studio_booking", "payment"];
 export const CHANNEL = "email+whatsapp";
@@ -208,10 +232,13 @@ function fromPex(s: string): Uint8Array {
   for (let i = 0; i < out.length; i++) out[i] = PEX.indexOf(s[2 * i]) * 16 + PEX.indexOf(s[2 * i + 1]);
   return out;
 }
-async function sealKey(key: string) {
-  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("mc-unsubscribe-seal:" + key));
+// One AES key per kind of token, derived from MC_SIGN_KEY with its own label,
+// so a token of one kind never opens as another.
+async function sealKeyFor(label: string, key: string) {
+  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(label + key));
   return await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
+const sealKey = (key: string) => sealKeyFor("mc-unsubscribe-seal:", key);
 export async function sealContact(u: string, key: string = SIGN_KEY): Promise<string> {
   const n = normContact(u);
   if (!n) throw new Error("not an email or phone");
@@ -267,6 +294,203 @@ function sameHex(a: string, b: string): boolean {
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
 }
+
+// ---------------------------------------------------------------------------
+// The permission email (CLAUDE.md, the Kelly rule's one exception, Jordan,
+// 1 Dec 2026 pop-up "Change the rule: one permission email"). The four
+// customers who had a massage before the rule may each get ONE plain email
+// asking whether they want offers by email: no offer, price or promotion in
+// it, two equal buttons, never sent twice, silence stays "not answered", and
+// Jordan approves the final text before it goes. Their answer is saved like
+// every other answer (source permission_email, channel email).
+//
+// The email's two buttons open book.massageclub.io/offers-permission with a
+// sealed token in the fragment (never sent to a server, a log or a tag). A
+// tap in the email only pre-highlights that answer on the page; nothing is
+// saved until the person taps Save there. Why not one click: mail scanners
+// (Outlook Safe Links, corporate gateways) open every link in an email, some
+// run its scripts, and a yes recorded by a scanner is a consent nobody gave,
+// the one record this table must never hold (GDPR art. 7.1).
+// ---------------------------------------------------------------------------
+// request id -> the bookings.id that also holds the customer's email (the
+// request #67 row carries none; booking 76 does), or null. Nobody else ever
+// gets this email: migration 20261202 enforces the same four in the database.
+export const PERMISSION_REQUESTS: Record<number, number | null> = { 50: null, 67: 76, 110: null, 126: 78 };
+export const PERMISSION_SOURCE = "permission_email";
+export const PERMISSION_CHANNEL = "email";
+export const PERMISSION_PAGE = "https://book.massageclub.io/offers-permission";
+export const PRIVACY_PAGE = "https://book.massageclub.io/privacy";
+export const PERMISSION_YES_DAYS = 90;   // a yes needs a link at most this old; a no is always taken
+// The notice the page shows next to the two buttons, saved word for word
+// with the answer. Changing it needs the page's copy (PERMISSION_COPY in
+// src/lib/marketingOptIn.ts) to change with it, and Jordan's yes.
+export const PERMISSION_WORDING: Record<"en" | "es", string> = {
+  en: "Would you like Massage Club to email you occasional offers: deals that studios give Massage Club customers, and new studios you can book? You can stop any time with the unsubscribe link in any offer email, or by writing to support@massageclub.io.",
+  // EN: the same words in Spanish.
+  es: "¿Quieres que Massage Club te envíe por email ofertas de vez en cuando: descuentos que los centros dan a los clientes de Massage Club y nuevos centros donde reservar? Puedes darte de baja cuando quieras con el enlace de cualquier email de ofertas o escribiendo a support@massageclub.io.",
+};
+export function permissionLang(wording: string): "en" | "es" | null {
+  const w = wording.trim();
+  return w === PERMISSION_WORDING.en ? "en" : w === PERMISSION_WORDING.es ? "es" : null;
+}
+export const PERM_TOKEN_RE = /^y(?:[a-p]{2}){40,600}$/;
+export type PermClaim = { e: string; r: number; b: string | null; t: number; pv?: 1 };
+
+// An email we may write to: normalised, and no stray dot (an address saved
+// with a trailing dot is fixed in the row first, never guessed here).
+export function sendableEmail(raw: unknown): string | null {
+  const e = normEmail(raw);
+  if (!e) return null;
+  const dom = e.split("@")[1] || "";
+  if (e.includes("..") || dom.startsWith(".") || dom.endsWith(".") || !/\.[a-z]{2,}$/.test(dom)) return null;
+  return e;
+}
+
+async function sealJson(label: string, prefix: string, obj: unknown, key: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await sealKeyFor(label, key), new TextEncoder().encode(JSON.stringify(obj))));
+  const all = new Uint8Array(iv.length + ct.length);
+  all.set(iv, 0); all.set(ct, iv.length);
+  return prefix + toPex(all);
+}
+const PERM_LABEL = "mc-permission-seal:";
+export async function sealPermission(c: { email: string; requestId: number; bookingRef?: string | null; preview?: boolean }, key: string = SIGN_KEY): Promise<string> {
+  const e = sendableEmail(c.email);
+  if (!e) throw new Error("sealPermission: not a sendable email");
+  if (!Object.hasOwn(PERMISSION_REQUESTS, String(c.requestId))) throw new Error("sealPermission: not one of the four requests");
+  if (!key) throw new Error("sealPermission: MC_SIGN_KEY is not set");
+  const claim: PermClaim = { e, r: Number(c.requestId), b: c.bookingRef ? String(c.bookingRef) : null, t: Math.floor(nowMs() / 1000) };
+  if (c.preview) claim.pv = 1;
+  return await sealJson(PERM_LABEL, "y", claim, key);
+}
+export async function openPermission(t: string, key: string = SIGN_KEY): Promise<PermClaim | null> {
+  if (!PERM_TOKEN_RE.test(t) || !key) return null;
+  const all = fromPex(t.slice(1));
+  try {
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, await sealKeyFor(PERM_LABEL, key), all.slice(12));
+    const j = JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>;
+    const e = sendableEmail(j.e);
+    const r = Number(j.r);
+    const ts = Number(j.t);
+    if (!e || !Object.hasOwn(PERMISSION_REQUESTS, String(r)) || !Number.isSafeInteger(ts) || ts <= 0) return null;
+    if (j.b !== null && j.b !== undefined && (typeof j.b !== "string" || !/^[A-Za-z0-9_.:-]{1,64}$/.test(j.b))) return null;
+    return { e, r, b: (j.b as string | null | undefined) ?? null, t: ts, ...(j.pv === 1 ? { pv: 1 as const } : {}) };
+  } catch { return null; }
+}
+// The two links of the email: one token, two answers. Only the fragment
+// carries it, so it never reaches a server log or an analytics tag.
+export function permissionLinks(token: string, lang: "en" | "es"): { yes: string; no: string } {
+  const f = (c: string) => `${PERMISSION_PAGE}#p=${token}&c=${c}&lang=${lang}`;
+  return { yes: f("yes"), no: f("no") };
+}
+
+const MONTHS: Record<"en" | "es", string[]> = {
+  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+  es: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
+};
+// "2026-09-10" or a timestamp -> the month index in Madrid, or null.
+export function madridMonth(v: unknown): number | null {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(s + "T12:00:00Z") : new Date(s);
+  if (Number.isNaN(d.getTime())) return null;
+  const m = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", month: "numeric" }).format(d));
+  return m >= 1 && m <= 12 ? m - 1 : null;
+}
+// "The Nook - Zurbarán (Chamberí)" -> "The Nook": the brand a customer knows,
+// and no spaced hyphen in the copy.
+export function studioLabel(v: unknown): string {
+  return String(v ?? "").split(/\s+[-\u2013\u2014]\s+/)[0].replace(/\s+/g, " ").trim();
+}
+export function firstName(v: unknown): string {
+  const w = String(v ?? "").trim().split(/\s+/)[0] || "";
+  return /^[\p{L}'’.-]{1,40}$/u.test(w) ? w.charAt(0).toUpperCase() + w.slice(1) : "";
+}
+const escH = (s: string) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// The email itself (the same for all four; only the name, studio and month
+// differ). Jordan approves the final text before the first send.
+export const PERMISSION_EMAIL_COPY = {
+  en: {
+    subject: "One quick question from Massage Club",
+    hi: (n: string) => (n ? `Hi ${n},` : "Hi,"),
+    // "You booked ... through us", not "your massage at": true for all four
+    // even where the studio confirmed without a word from the customer (#110).
+    who: (studio: string, month: string) => `This is Massage Club, the Madrid massage booking service. You booked a massage at ${studio} through us in ${month}.`,
+    ask: "Would you like us to email you occasional offers? These would be deals that studios give Massage Club customers, and new studios you can book.",
+    yes: "Yes, send me offers",
+    no: "No thanks",
+    // Not "we will not ask again": the Kelly rule asks at every booking, so a
+    // customer who books again is asked again there. Only this email never repeats.
+    nothing: "If you say no, or just ignore this email, nothing changes and we will not email you about this again.",
+    stop: "If you say yes, you can stop any time: every offer email has an unsubscribe link, or you can write to support@massageclub.io.",
+    privacy: "How we use your details:",
+    thanks: "Thanks,",
+    preheader: "Would you like occasional offers by email? Just answer yes or no.",
+  },
+  es: {
+    subject: "Una pregunta rápida de Massage Club",
+    hi: (n: string) => (n ? `Hola, ${n}:` : "Hola:"),
+    // EN: "This is Massage Club, the Madrid massage booking service. In <month> you booked a massage at <studio> through us."
+    who: (studio: string, month: string) => `Te escribimos de Massage Club, el servicio de reservas de masajes en Madrid. En ${month} reservaste con nosotros un masaje en ${studio}.`,
+    ask: "¿Quieres que te enviemos por email ofertas de vez en cuando? Serían descuentos que los centros dan a los clientes de Massage Club y nuevos centros donde puedes reservar.",
+    yes: "Sí, quiero ofertas",
+    no: "No, gracias",
+    // EN: "If you say no, or just ignore this email, nothing changes and we will not write to you about this again."
+    nothing: "Si dices que no, o si ignoras este email, no cambia nada y no te volveremos a escribir sobre esto.",
+    stop: "Si dices que sí, puedes darte de baja cuando quieras: cada email de ofertas lleva un enlace para darte de baja, o puedes escribirnos a support@massageclub.io.",
+    privacy: "Cómo usamos tus datos:",
+    thanks: "Gracias,",
+    // EN: "Would you like occasional offers by email? Just answer yes or no."
+    preheader: "¿Quieres recibir ofertas por email de vez en cuando? Solo responde sí o no.",
+  },
+} as const;
+const LOGO_URL = "https://jglftdstrowwckwqmpue.supabase.co/storage/v1/object/public/branding/mc-avatar-cream.png";
+export function permissionEmail(v: { firstName: string; studio: string; month: number; yesUrl: string; noUrl: string; lang?: "en" | "es" }): { subject: string; text: string; html: string } {
+  const L = v.lang === "es" ? "es" : "en";
+  const c = PERMISSION_EMAIL_COPY[L];
+  const month = MONTHS[L][v.month];
+  const who = c.who(v.studio, month);
+  const text = [
+    c.hi(v.firstName), "", who, "", c.ask, "",
+    `${c.yes}: ${v.yesUrl}`, `${c.no}: ${v.noUrl}`, "",
+    c.nothing, "", c.stop, "",
+    `${c.privacy} ${PRIVACY_PAGE}`, "",
+    c.thanks, "Massage Club",
+  ].join("\n");
+  // Wa-bot's customer email frame (colours, logo, footer). The two buttons
+  // are the same size, colour and weight: neither is the "main" one.
+  const ink = "#262019", muted = "#8A7F73", clay = "#B85C38", page = "#F1EBE2", line = "#F0E9E0", dash = "#E4D9CB";
+  const sans = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const p = (s: string, extra = "") => `<p style="margin:0 0 14px;color:${ink};font-size:15px;line-height:1.6;${extra}">${escH(s)}</p>`;
+  const btn = (href: string, label: string) => `<a href="${escH(href)}" style="display:block;background:#FFFFFF;border:2px solid ${clay};border-radius:999px;color:${ink};font-size:15px;font-weight:700;line-height:1.2;padding:13px 6px;text-align:center;text-decoration:none;">${escH(label)}</a>`;
+  const html = `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escH(c.preheader)}</div><table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color:${page};padding:36px 14px;font-family:${sans};"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width:460px;background:#fff;border-radius:20px;border:1px solid ${line};overflow:hidden;"><tr><td style="padding:26px 34px 0;text-align:center;"><img src="${LOGO_URL}" alt="" width="34" height="34" style="border-radius:50%;display:inline-block;"><p style="margin:9px 0 0;color:${ink};font-size:12px;font-weight:700;letter-spacing:3px;">MASSAGE&nbsp;CLUB</p></td></tr><tr><td style="padding:24px 34px 4px;">${p(c.hi(v.firstName))}${p(who)}${p(c.ask, "font-weight:600;")}</td></tr><tr><td style="padding:4px 28px 18px;"><table width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr><td width="50%" style="padding:0 6px;">${btn(v.yesUrl, c.yes)}</td><td width="50%" style="padding:0 6px;">${btn(v.noUrl, c.no)}</td></tr></table></td></tr><tr><td style="padding:0 34px 6px;"><p style="margin:0 0 10px;color:${muted};font-size:13.5px;line-height:1.6;">${escH(c.nothing)}</p><p style="margin:0 0 10px;color:${muted};font-size:13.5px;line-height:1.6;">${escH(c.stop)}</p><p style="margin:0 0 14px;color:${muted};font-size:13.5px;line-height:1.6;">${escH(c.privacy)} <a href="${PRIVACY_PAGE}" style="color:${clay};">book.massageclub.io/privacy</a></p>${p(c.thanks, "margin-bottom:0;")}${p("Massage Club", "font-weight:700;")}</td></tr><tr><td style="padding:4px 34px 26px;"><div style="border-top:2px dashed ${dash};margin-bottom:12px;"></div><p style="margin:0;color:#B8AC9E;font-size:11.5px;text-align:center;">Massage Club · Madrid · book.massageclub.io</p></td></tr></table></td></tr></table>`;
+  return { subject: c.subject, text, html };
+}
+
+function sameStr(a: string, b: string): boolean {
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return d === 0;
+}
+// The key the send action needs: start({ cronKey }), else app_secrets
+// CRON_KEY (read once per worker), so the SQL editor can call it through
+// pg_net with the key read inside the database.
+let cronKeyChecked = false;
+async function cronKey(): Promise<string> {
+  if (CRON_KEY || cronKeyChecked) return CRON_KEY;
+  const rows = await readRows("app_secrets?key=eq.CRON_KEY&select=value&limit=1");
+  if (rows) { cronKeyChecked = true; CRON_KEY = String(rows[0]?.value || ""); }
+  return CRON_KEY;
+}
+function madridHour(ms: number): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }).format(new Date(ms)));
+}
+function maskEmail(e: string): string {
+  const [l, d] = e.split("@");
+  return `${l.slice(0, 1)}***@${d}`;
+}
 async function ipHash(req: Request): Promise<string | null> {
   const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
   const key = IP_KEY || (SIGN_KEY ? SIGN_KEY + ":ip" : "");
@@ -305,6 +529,8 @@ export async function handleRequest(req: Request): Promise<Response> {
   // own unsubscribe, a script Jordan runs). An answer comes only from the
   // site's own pages: a browser always sends Origin on this cross-site POST.
   if (body.action === "withdraw") return await withdraw(body, req, h);
+  // Keyed (x-cron-key), called from the SQL editor through pg_net: no Origin.
+  if (body.action === "permission_send") return await permissionSend(body, req, h);
   if (body.action !== undefined && body.action !== "stop") return out({ ok: false, error: "action" }, 400, h);
   if (!origin) return out({ ok: false, error: "origin" }, 403, h);
   if (body.action === "stop") return await typedStop(body, req, h);
@@ -347,7 +573,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // those, so they are throttled; a failed save is never throttled.
 let lastDriftAlert = 0;
 // For tests/consent.mjs only: each case starts with the throttle clear.
-export const _test = { resetThrottle: () => { lastDriftAlert = 0; } };
+export const _test = {
+  resetThrottle: () => { lastDriftAlert = 0; },
+  setNow: (f: () => number) => { nowMs = f; },
+  resetCronKey: () => { CRON_KEY = ""; cronKeyChecked = false; },
+  // A token for any claim, skipping sealPermission's checks (to prove the
+  // server refuses what sealPermission never mints).
+  sealPermissionUnchecked: (claim: Record<string, unknown>, key: string) => sealJson(PERM_LABEL, "y", claim, key),
+};
 async function driftAlert(row: Partial<Row>, why: string) {
   if (Date.now() - lastDriftAlert < 10 * 60e3) return;
   lastDriftAlert = Date.now();
@@ -401,6 +634,7 @@ async function choice(body: Record<string, unknown>, req: Request, h: Record<str
   if (!CHOICE_SOURCES.includes(source)) return out({ ok: false, error: "source" }, 400, h);
   const wording = typeof body.wording === "string" ? body.wording.trim() : "";
   if (!wording || wording.length > 2000) return out({ ok: false, error: "wording" }, 400, h);
+  if (source === PERMISSION_SOURCE) return await permissionChoice(body, req, h, action, wording);
   let bookingRef: string | null = null;
   if (body.booking_ref !== undefined && body.booking_ref !== null && body.booking_ref !== "") {
     const b = String(body.booking_ref);
@@ -486,6 +720,201 @@ async function choice(body: Record<string, unknown>, req: Request, h: Record<str
   if (!email && !phone) return out({ ok: false, error: "contact" }, body.token ? 422 : 400, h);
   const row: Row = { email, phone, user_id: userId, source, booking_ref: bookingRef, request_id: requestId, channel: CHANNEL, action, wording, wording_lang: lang, ip_hash: ip };
   return await save([row], h, isTestContact({ email, phone, name }));
+}
+
+// The answer from the permission email's page. The sealed token says whose
+// email and which request; the browser names nobody.
+async function permissionChoice(body: Record<string, unknown>, req: Request, h: Record<string, string>, action: "yes" | "no", wording: string): Promise<Response> {
+  const p = String(body.p ?? "").trim();
+  if (!PERM_TOKEN_RE.test(p)) return out({ ok: false, error: "token" }, 400, h);
+  const lang = permissionLang(wording);
+  if (!SIGN_KEY) {
+    await alertFounder({ action, source: PERMISSION_SOURCE, wording, wording_lang: lang, channel: PERMISSION_CHANNEL }, "MC_SIGN_KEY is not set on the consent function, so the permission email's link cannot be opened and the answer was not saved. Set it, then ask the person to tap the link again.");
+    return out({ ok: false }, 500, h);
+  }
+  const claim = await openPermission(p, SIGN_KEY);
+  if (!claim) {
+    // A link of the right shape that does not open: MC_SIGN_KEY changed
+    // after the send, or the link was damaged on the way. The page tells the
+    // person to reply with their answer; Jordan hears (throttled, since
+    // anyone can send one), so a real answer is never lost in silence.
+    await driftAlert({ action, source: PERMISSION_SOURCE, wording, wording_lang: lang, channel: PERMISSION_CHANNEL }, "A permission email link had the right shape but did not open (MC_SIGN_KEY changed after the send, or the link was damaged), so the answer was refused. The page told them to reply to the email or write to support@massageclub.io: if they do, record their answer by hand.");
+    return out({ ok: false, error: "token" }, 403, h);
+  }
+  if (!lang) {
+    await driftAlert({ action, source: PERMISSION_SOURCE, wording, wording_lang: null, request_id: claim.r, channel: PERMISSION_CHANNEL }, "The permission page sent words that are not PERMISSION_WORDING, so the answer was refused. Check the page's copy against the consent function.");
+    return out({ ok: false, error: "wording" }, 400, h);
+  }
+  const ip = await ipHash(req);
+  if (await tooMany(ip)) return out({ ok: false, error: "rate" }, 429, h);
+  // A yes must be fresh; a no is always taken (it can only stop messages).
+  if (action === "yes" && nowMs() - claim.t * 1000 > PERMISSION_YES_DAYS * 86400e3) return out({ ok: false, error: "expired" }, 410, h);
+  // Jordan's preview: every check above ran, nothing is written.
+  if (claim.pv) return out({ ok: true, preview: true }, 200, h);
+  const row: Row = { email: claim.e, phone: null, user_id: null, source: PERMISSION_SOURCE, booking_ref: claim.b, request_id: claim.r, channel: PERMISSION_CHANNEL, action, wording, wording_lang: lang, ip_hash: ip };
+  const test = isTestContact({ email: claim.e });
+  const res = await save([row], h, test);
+  if (res.status === 200 && !test) {
+    const when = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", dateStyle: "medium", timeStyle: "short" }).format(new Date(nowMs()));
+    await mailFounder(`Permission email: request #${claim.r} said ${action === "yes" ? "YES" : "no"}`, [
+      `Request #${claim.r} answered the one-time permission email: ${action === "yes" ? "Yes, send me offers" : "No thanks"} (${when}, Madrid time).`,
+      "",
+      action === "yes"
+        ? "They may now get offer emails (email only, not WhatsApp). Every offer email is built with promoParts(), which adds the unsubscribe link."
+        : "They get no offer emails, and the permission email never goes to them again. (If they book again, the booking path asks the usual question, as the Kelly rule says.)",
+      "",
+      "All four: select * from public.permission_email_status order by request_id;",
+      "",
+      "The consent function",
+    ].join("\n"));
+  }
+  return res;
+}
+
+// Who the permission email for one of the four requests goes to, read from
+// the request (and the booking that holds the email, when the request has
+// none). Every doubt refuses: nothing is guessed.
+type PermPerson = { email: string; phone: string | null; firstName: string; studio: string; month: number; bookingRef: string | null; test: boolean };
+async function permissionPerson(rid: number): Promise<PermPerson | { error: string; status: number; detail?: string }> {
+  const rq = await readRows(`whatsapp_requests?id=eq.${rid}&select=id,first_name,contact_email,client_phone,studio_name,confirmed_start,day1,market&limit=1`);
+  if (!rq) return { error: "unread", status: 503, detail: "whatsapp_requests could not be read" };
+  const r = rq[0];
+  if (!r) return { error: "no_request", status: 404 };
+  if (r.market !== undefined && r.market !== null && r.market !== "mad") return { error: "not_madrid", status: 409 };
+  const bid = PERMISSION_REQUESTS[rid];
+  let b: Record<string, unknown> | null = null;
+  if (bid !== null) {
+    const br = await readRows(`bookings?id=eq.${bid}&select=id,booking_ref,client_email,client_name,client_phone,spa_name,booking_date,is_test&limit=1`);
+    if (!br) return { error: "unread", status: 503, detail: "bookings could not be read" };
+    b = br[0] || null;
+    if (!b) return { error: "no_booking", status: 404 };
+    if (b.is_test === true) return { error: "test_contact", status: 422 };
+  }
+  const raw = [r.contact_email, b?.client_email].map((x) => String(x ?? "").trim()).filter(Boolean);
+  if (!raw.length) return { error: "no_email", status: 422 };
+  const clean = raw.map(sendableEmail);
+  if (clean.some((x) => !x)) return { error: "email_malformed", status: 422, detail: "an email on the request or booking is not sendable (a stray dot?); fix the row first" };
+  if (new Set(clean).size > 1) return { error: "two_emails", status: 409, detail: "the request and the booking hold different emails; Jordan picks one" };
+  const email = clean[0] as string;
+  const studio = studioLabel(r.studio_name || b?.spa_name);
+  if (!studio) return { error: "no_studio", status: 422 };
+  const month = madridMonth(r.confirmed_start) ?? madridMonth(b?.booking_date);
+  if (month === null) return { error: "no_date", status: 422 };
+  const phone = normPhone(r.client_phone || b?.client_phone);
+  const name = String(r.first_name || b?.client_name || "");
+  return { email, phone, firstName: firstName(name), studio, month, bookingRef: b?.booking_ref ? String(b.booking_ref) : null, test: isTestContact({ email, phone, name }) };
+}
+
+// Every address of theirs we know of: the request's email and phone, every
+// phone seen with that email and every email seen with those phones (an
+// earlier answer, a request, a booking), as the unsubscribe path collects
+// them. null when a lookup failed: then nothing is sent.
+async function permissionAddresses(email: string, phone: string | null): Promise<{ emails: string[]; phones: string[] } | null> {
+  const emails = new Set<string>([email]), phones = new Set<string>(phone ? [phone] : []);
+  const byEmail = await linkedAddresses(email);
+  if (byEmail.unread.length) return null;
+  for (const x of byEmail.phones) phones.add(x);
+  for (const ph of [...phones]) {
+    const byPhone = await linkedAddresses(ph);
+    if (byPhone.unread.length) return null;
+    for (const x of byPhone.emails) emails.add(x);
+  }
+  return { emails: [...emails], phones: [...phones] };
+}
+
+// "no" when any of their addresses says no or stop, "yes" when the email
+// already says yes, "open" otherwise, null when it cannot be read.
+async function permissionStanding(email: string, all: { emails: string[]; phones: string[] }): Promise<"no" | "yes" | "open" | null> {
+  const asks: Array<[string, string]> = [
+    ...all.emails.map((e) => [e, `marketing_status?kind=eq.email&contact=eq.${encodeURIComponent(e)}&select=action&limit=1`] as [string, string]),
+    ...all.phones.map((p) => [p, `marketing_status?kind=eq.phone&contact=eq.${encodeURIComponent(p)}&select=action&limit=1`] as [string, string]),
+  ];
+  let yes = false;
+  for (const [addr, path] of asks) {
+    const rows = await readRows(path);
+    if (!rows) return null;
+    const a = String(rows[0]?.action || "");
+    if (a === "no" || a === "withdraw") return "no";
+    if (addr === email && a === "yes") yes = true;
+  }
+  return yes ? "yes" : "open";
+}
+
+async function permissionSend(body: Record<string, unknown>, req: Request, h: Record<string, string>): Promise<Response> {
+  const want = await cronKey();
+  const got = req.headers.get("x-cron-key") || "";
+  if (!want || !got || !sameStr(got, want)) return out({ ok: false, error: "forbidden" }, 403, h);
+  const mode = body.mode === undefined || body.mode === "dry_run" ? "dry_run" : body.mode === "preview" ? "preview" : body.mode === "send" ? "send" : null;
+  if (!mode) return out({ ok: false, error: "mode" }, 400, h);
+  const rid = Number(body.request_id);
+  if (!Number.isSafeInteger(rid) || !Object.hasOwn(PERMISSION_REQUESTS, String(rid))) return out({ ok: false, error: "not_one_of_the_four" }, 400, h);
+  const lang: "en" | "es" = body.lang === "es" ? "es" : "en";
+  if (!SIGN_KEY) return out({ ok: false, error: "no_sign_key" }, 500, h);
+  const who = await permissionPerson(rid);
+  if ("error" in who) return out({ ok: false, request_id: rid, error: who.error, ...(who.detail ? { detail: who.detail } : {}) }, who.status, h);
+  if (who.test) return out({ ok: false, request_id: rid, error: "test_contact" }, 422, h);
+  const all = await permissionAddresses(who.email, who.phone);
+  if (!all) return out({ ok: false, request_id: rid, error: "unread", detail: "their other addresses could not be looked up" }, 503, h);
+  if (all.emails.some((e) => isTestContact({ email: e })) || all.phones.some((p) => isTestContact({ phone: p }))) {
+    return out({ ok: false, request_id: rid, error: "test_contact", detail: "one of the addresses seen with this person is a test contact; Jordan checks the rows first" }, 422, h);
+  }
+  const standing = await permissionStanding(who.email, all);
+  if (standing === null) return out({ ok: false, request_id: rid, error: "unread", detail: "marketing_status could not be read" }, 503, h);
+  if (standing === "no") return out({ ok: false, request_id: rid, error: "said_no", detail: "a no or stop is on record for one of their addresses; this email never goes to them" }, 409, h);
+  if (standing === "yes") return out({ ok: false, request_id: rid, error: "already_yes" }, 409, h);
+  const sentRows = await readRows(`permission_email_sends?request_id=eq.${rid}&select=request_id,sent_at,error&limit=1`);
+  if (!sentRows) return out({ ok: false, request_id: rid, error: "unread", detail: "permission_email_sends could not be read (is migration 20261202 applied?)" }, 503, h);
+  const alreadySent = sentRows.length > 0;
+  if (mode === "send" && alreadySent) return out({ ok: false, request_id: rid, error: "already_sent" }, 409, h);
+  if (mode === "send") {
+    const hr = madridHour(nowMs());
+    if (hr < 9 || hr >= 21) return out({ ok: false, request_id: rid, error: "outside_hours", detail: "customer emails go 09:00-21:00 Madrid" }, 409, h);
+  }
+  const preview = mode === "preview";
+  const token = await sealPermission({ email: preview ? FOUNDER_TO[0] : who.email, requestId: rid, bookingRef: who.bookingRef, preview }, SIGN_KEY);
+  const links = permissionLinks(token, lang);
+  const mail = permissionEmail({ firstName: who.firstName, studio: who.studio, month: who.month, yesUrl: links.yes, noUrl: links.no, lang });
+  const facts = { request_id: rid, to: maskEmail(who.email), first_name: who.firstName, studio: who.studio, month: MONTHS[lang][who.month], lang, addresses_checked: { emails: all.emails.length, phones: all.phones.length } };
+  if (mode === "dry_run") {
+    const mask = (s: string) => s.split(token).join("<token>");
+    const opened = await openPermission(token, SIGN_KEY);
+    return out({ ok: true, mode, ...facts, already_sent: alreadySent, link_opens: !!opened && opened.e === who.email && opened.r === rid, subject: mail.subject, text: mask(mail.text), html: mask(mail.html) }, 200, h);
+  }
+  if (preview) {
+    const sent = await resendEmail({ to: FOUNDER_TO, subject: `[Preview] ${mail.subject}`, text: mail.text, html: mail.html });
+    return out(sent.ok ? { ok: true, mode, ...facts, preview_to: FOUNDER_TO[0], resend_id: sent.id } : { ok: false, mode, ...facts, error: "resend", detail: sent.why }, sent.ok ? 200 : 502, h);
+  }
+  // The claim first: the primary key refuses a second one, so the email can
+  // never go out twice, however often or by whom this is called.
+  let claimWhy = "", claimStatus = 0;
+  try {
+    const c = await fetch(`${SUPABASE_URL}/rest/v1/permission_email_sends`, { method: "POST", headers: { ...H(), Prefer: "return=minimal" }, body: JSON.stringify({ request_id: rid }) });
+    claimStatus = c.status;
+    if (!c.ok) claimWhy = `HTTP ${c.status} ${(await c.text().catch(() => "")).slice(0, 200)}`;
+  } catch (e) { claimWhy = String(e).slice(0, 200); }
+  if (claimStatus === 409 || /23505|duplicate key/.test(claimWhy)) return out({ ok: false, request_id: rid, error: "already_sent" }, 409, h);
+  if (claimWhy) return out({ ok: false, request_id: rid, error: "claim_failed", detail: claimWhy }, 500, h);
+  const sent = await resendEmail({ to: [who.email], subject: mail.subject, text: mail.text, html: mail.html });
+  const patch = sent.ok ? { sent_at: new Date(nowMs()).toISOString(), resend_id: sent.id } : { error: String(sent.why || "resend failed").slice(0, 300) };
+  let marked = true;
+  try {
+    const m = await fetch(`${SUPABASE_URL}/rest/v1/permission_email_sends?request_id=eq.${rid}&sent_at=is.null`, { method: "PATCH", headers: { ...H(), Prefer: "return=minimal" }, body: JSON.stringify(patch) });
+    marked = m.ok;
+  } catch { marked = false; }
+  if (!sent.ok) return out({ ok: false, mode, ...facts, error: "resend", detail: sent.why, note: "The claim stays, so nothing resends by accident. Check Resend; to retry, delete the permission_email_sends row by hand." }, 502, h);
+  return out({ ok: true, mode, ...facts, resend_id: sent.id, ...(marked ? {} : { warning: "sent, but sent_at could not be written; the claim still blocks a second send" }) }, 200, h);
+}
+
+async function resendEmail(m: { to: string[]; subject: string; text: string; html: string }): Promise<{ ok: boolean; id?: string; why?: string }> {
+  if (!RESEND_API_KEY) return { ok: false, why: "no Resend key" };
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST", headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: FROM_EMAIL, to: m.to, reply_to: "support@massageclub.io", subject: m.subject, text: m.text, html: m.html }),
+    });
+    const j = await r.json().catch(() => ({})) as Record<string, unknown>;
+    return r.ok ? { ok: true, id: String(j.id || "") } : { ok: false, why: `HTTP ${r.status} ${JSON.stringify(j).slice(0, 200)}` };
+  } catch (e) { return { ok: false, why: String(e).slice(0, 200) }; }
 }
 
 // Every other address seen with this one: the phone that came with an email
@@ -631,6 +1060,9 @@ export function alertText(row: Partial<Row>, why: string, o: { token?: boolean; 
 }
 async function alertFounder(row: Partial<Row>, why: string, o: { token?: boolean; drift?: boolean; after?: boolean; others?: string[] } = {}): Promise<void> {
   const { subject, text } = alertText(row, why, o);
+  await mailFounder(subject, text);
+}
+async function mailFounder(subject: string, text: string): Promise<void> {
   try {
     if (!RESEND_API_KEY) { console.log("[consent] ALERT (no Resend key):", subject, text); return; }
     const r = await fetch("https://api.resend.com/emails", {
@@ -641,8 +1073,9 @@ async function alertFounder(row: Partial<Row>, why: string, o: { token?: boolean
   } catch (e) { console.log("[consent] ALERT email failed", String(e), subject, text); }
 }
 
-export function start(cfg: { resendKey?: string; signKey?: string; ipKey?: string } = {}) {
+export function start(cfg: { resendKey?: string; signKey?: string; ipKey?: string; cronKey?: string } = {}) {
   if (cfg.resendKey) RESEND_API_KEY = cfg.resendKey;
+  if (cfg.cronKey) CRON_KEY = cfg.cronKey;
   if (cfg.signKey) SIGN_KEY = cfg.signKey;
   if (cfg.ipKey) IP_KEY = cfg.ipKey;
   Deno.serve(handleRequest);

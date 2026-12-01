@@ -38,6 +38,12 @@
 -- this is applied, a permission answer fails to insert, the page shows its
 -- error line and Jordan gets the "Consent NOT saved" email.
 --
+-- Rollback order: this file's DOWN first, then 20261201's. The view below
+-- reads marketing_optins.market, so 20261201's DOWN (which drops that column)
+-- refuses while this migration is applied. Without that dependency it ran,
+-- silently dropped marketing_optins_permission_chk with the column and left
+-- permission_email_sends and its view behind (rehearsed locally, 1 Dec).
+--
 -- Tested by tests/permission_email_db_check.sh on a throwaway local
 -- PostgreSQL (never the live database).
 
@@ -135,6 +141,9 @@ revoke all on function public.permission_email_sends_frozen() from public, anon,
 -- 5. What Jordan reads ------------------------------------------------------------------
 -- The answer given through the email (latest first). A later unsubscribe or a
 -- new answer at a booking is in marketing_status, which is what senders read.
+-- m.market = 'mad' is always true for these rows (marketing_optins_permission_chk);
+-- it is there so the view depends on the column and 20261201's DOWN cannot
+-- drop it while this migration is applied (see "Rollback order" above).
 create view public.permission_email_status with (security_invoker = true) as
 select s.request_id,
        s.claimed_at,
@@ -146,7 +155,7 @@ select s.request_id,
   left join lateral (
     select m.action, m.created_at
       from public.marketing_optins m
-     where m.source = 'permission_email' and m.request_id = s.request_id
+     where m.source = 'permission_email' and m.request_id = s.request_id and m.market = 'mad'
      order by m.created_at desc, m.id desc
      limit 1) a on true;
 revoke all on public.permission_email_status from public, anon, authenticated;

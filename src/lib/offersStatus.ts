@@ -20,10 +20,12 @@ export type StatusRow = { kind: string; contact: string; action: string; source?
  * Sources where the server tied the address to the person: a booking or
  * request it matched, the review link's booking, the signed-in session
  * (profile: the consent function saves the account's own email), or the
- * WhatsApp sender. KEEP IN SYNC with VERIFIED_SOURCES in the bot branch's
+ * WhatsApp sender, or the sealed link in the one permission email (email
+ * only: a person with a phone too shows "partly answered" until they answer
+ * for WhatsApp as well). KEEP IN SYNC with VERIFIED_SOURCES in the bot branch's
  * supabase/functions/consent/status.ts. A quiz yes is not among them.
  */
-export const VERIFIED_SOURCES = ["go_page", "studio_request", "studio_booking", "payment", "review_page", "profile", "bot"];
+export const VERIFIED_SOURCES = ["go_page", "studio_request", "studio_booking", "payment", "review_page", "profile", "bot", "permission_email"];
 
 // The CLAUDE.md test contacts (same list as status.ts on the bot branch):
 // Jordan's own addresses and numbers, the friend testers, the fake domains.

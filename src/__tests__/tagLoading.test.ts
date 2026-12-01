@@ -19,7 +19,7 @@ describe("tags load only after Accept, and never on token pages", () => {
     expect(body).toMatch(/googletagmanager\.com\/gtag\/js/);
     // The only place the script is added.
     expect(html.split("googletagmanager.com/gtag/js").length - 1).toBe(1);
-    for (const p of ["/unsubscribe", "/review", "/r/"]) expect(html).toContain(`'${p}'`);
+    for (const p of ["/unsubscribe", "/review", "/r/", "/offers-permission"]) expect(html).toContain(`'${p}'`);
   });
 
   it("public/go.html loads gtag.js and Clarity only with the choice granted", () => {
@@ -32,7 +32,7 @@ describe("tags load only after Accept, and never on token pages", () => {
   });
 
   it("Clarity never runs on a page whose address carries a token or a contact", () => {
-    for (const p of ["/unsubscribe", "/review", "/r/abc123"]) expect(isNoTagPath(p), p).toBe(true);
+    for (const p of ["/unsubscribe", "/review", "/r/abc123", "/offers-permission"]) expect(isNoTagPath(p), p).toBe(true);
     for (const p of ["/", "/privacy", "/reviews", "/studios", "/rio"]) expect(isNoTagPath(p), p).toBe(false);
   });
 });

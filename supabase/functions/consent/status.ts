@@ -41,8 +41,10 @@ type FetchLike = (url: string, init?: Record<string, unknown>) => Promise<{ ok: 
 // Sources where the server itself tied the address to the person: the booking
 // token (review_page), a request or booking row it matched (go_page,
 // studio_request, studio_booking, payment), the signed-in account (profile),
-// or the WhatsApp sender (bot).
-export const VERIFIED_SOURCES = ["go_page", "studio_request", "studio_booking", "payment", "review_page", "profile", "bot"];
+// the WhatsApp sender (bot), or the sealed link in the one permission email
+// (permission_email: only the inbox it was sent to holds it; that answer is
+// for email only, so it counts for the email address and never for a phone).
+export const VERIFIED_SOURCES = ["go_page", "studio_request", "studio_booking", "payment", "review_page", "profile", "bot", "permission_email"];
 
 // The CLAUDE.md test contacts: Jordan's own addresses and numbers, the friend
 // testers and the fake domains. Nobody on this list is ever marketed to,
