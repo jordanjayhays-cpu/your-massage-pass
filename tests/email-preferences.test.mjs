@@ -79,3 +79,39 @@ test('retries are safe; a No confirmation overrides Yes, not the reverse',async(
   }
   assert.equal((await req('POST',{choice:'yes',token:yes})).status,409);
 });
+
+test('Spanish invitations render and confirm in Spanish; changing the page language disables the link',async()=>{
+  const stored=[];const fakeToken='s'.repeat(43);
+  const handle=makeHandler({persist:async(...a)=>{stored.push(a);return a[1];}});
+  async function req(method,url,body){
+    let value,status;
+    const res={setHeader(){},status(s){status=s;return this;},send(x){value=x;},json(x){value=x;}};
+    await handle({method,url,body,headers:{origin,'content-type':'application/json'}},res);
+    return {value,status};
+  }
+  const es=await req('GET','/email-preferences?lang=es');
+  const en=await req('GET','/email-preferences');
+  assert.match(es.value,/<html lang="es">/);
+  assert.match(es.value,/Un último paso/);
+  function open(source,hash){
+    const button={addEventListener:(_event,fn)=>button.click=fn}; const status={};
+    vm.runInNewContext(source.match(/<script[^>]*>([\s\S]+?)<\/script>/)[1],{
+      document:{getElementById:x=>x==='status'?status:button},
+      location:{hash,pathname:'/email-preferences'},history:{replaceState(){}},
+      fetch:async(path,o)=>{const r=await req(o.method,path,o.body);return {ok:r.status===200,status:r.status,json:async()=>r.value};},
+    });
+    return {button,status};
+  }
+  const spanish=open(es.value,'#es.yes.'+fakeToken);
+  assert.equal(spanish.button.textContent,'Sí, quiero recibir ofertas');
+  assert.equal(typeof open(en.value,'#es.yes.'+fakeToken).button.click,'undefined');
+  assert.equal(typeof open(es.value,'#yes.'+fakeToken).button.click,'undefined');
+  assert.deepEqual(stored,[]);
+  await spanish.button.click();
+  assert.deepEqual(stored,[[fakeToken,'yes','es']]);
+  assert.match(spanish.status.textContent,/Respuesta guardada/);
+  const no=open(es.value,'#es.no.'+fakeToken);
+  assert.equal(no.button.textContent,'No, gracias');
+  await no.button.click();
+  assert.deepEqual(stored[1],[fakeToken,'no','es']);
+});

@@ -34,13 +34,13 @@ export function makeHandler({ supabaseUrl, serviceKey, fetchImpl = fetch }) {
     }
     let b;
     try { b = await readJson(req); } catch { return reply(400, { error: 'invalid' }); }
-    if (!b || Array.isArray(b) || Object.keys(b).length !== 2 ||
+    if (!b || Array.isArray(b) || Object.keys(b).length !== (b.language === 'es' ? 3 : 2) ||
       (b.choice !== 'yes' && b.choice !== 'no') ||
       typeof b.token !== 'string' || !TOKEN.test(b.token)) {
       return reply(400, { error: 'invalid' });
     }
     if (!supabaseUrl || !serviceKey) return reply(503, { error: 'unavailable' });
-    const data = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b.token));
+    const data = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b.language === 'es' ? 'mc-email-consent/es/v1:' + b.token : b.token));
     const digest = Array.from(new Uint8Array(data), x => x.toString(16).padStart(2, '0')).join('');
     try {
       const r = await fetchImpl(supabaseUrl + '/rest/v1/rpc/mc_record_email_offer_choice', {
