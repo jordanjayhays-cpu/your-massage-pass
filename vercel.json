@@ -46,6 +46,10 @@
       "destination": "/socios.html"
     },
     {
+      "source": "/email-preferences",
+      "destination": "/api/email-preferences"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
