@@ -1,7 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 
 const BOOK = 'https://book.massageclub.io';
-const SUPABASE = 'https://jglftdstrowwckwqmpue.supabase.co';
+const SUPABASE = (process.env.MC_EMAIL_CONSENT_SUPABASE_URL || 'https://jglftdstrowwckwqmpue.supabase.co').replace(/\/$/, '');
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const NOTICE = 'Would you like occasional offers from Massage Club by email? You can unsubscribe any time. Your choice does not affect booking emails or WhatsApp messages.';
 const SUCCESS = new Set(['yes', 'no']);
@@ -13,17 +13,18 @@ function page(nonce) {
   <script nonce="${nonce}">(()=>{const m=/^#(yes|no)\\.([A-Za-z0-9_-]{43})$/.exec(location.hash);const s=document.getElementById('status');const b=document.getElementById('confirm');if(!m){s.textContent='This link is incomplete. No choice was saved.';return;}history.replaceState(null,'',location.pathname);const [,choice,token]=m;s.textContent=choice==='yes'?'Confirm that you want email offers.':'Confirm that you do not want email offers.';b.textContent=choice==='yes'?'Confirm yes, send me email offers':'Confirm no, thanks';b.hidden=false;b.disabled=false;b.addEventListener('click',async()=>{b.disabled=true;s.textContent='Saving…';try{const r=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({choice,token}),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});const j=await r.json();if(r.ok&&j.saved===choice){s.textContent=choice==='yes'?'Saved. You can unsubscribe any time.':'Saved. You won’t get email offers from this invitation.';b.hidden=true;return;}if(r.status===410||r.status===409){s.textContent='This link has expired or is no longer available. No change was made.';b.hidden=true;return;}}catch{}s.textContent='We could not confirm that your answer was saved. You can try again.';b.disabled=false;});})();</script></body></html>`;
 }
 
-async function saveChoice(digest, choice) {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!key) throw new Error('Email preference storage not configured');
-  const r = await fetch(SUPABASE + '/rest/v1/rpc/mc_record_email_offer_choice', {
+async function saveChoice(token, choice) {
+  const r = await fetch(SUPABASE + '/functions/v1/mc-email-offer-choice', {
     method: 'POST',
-    headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json' },
     signal: AbortSignal.timeout(6000),
-    body: JSON.stringify({ p_digest: digest, p_choice: choice }),
+    body: JSON.stringify({ token, choice }),
   });
-  if (!r.ok) throw new Error('Email preference storage unavailable');
-  return r.json();
+  const result = await r.json();
+  if (r.ok && result.saved === choice) return choice;
+  if (r.status === 409 && result.error === 'declined') return 'declined';
+  if (r.status === 410 && result.error === 'invalid') return 'invalid';
+  throw new Error('Email preference storage unavailable');
 }
 
 export function makeHandler({ persist = saveChoice, origin = BOOK } = {}) {
@@ -53,7 +54,7 @@ export function makeHandler({ persist = saveChoice, origin = BOOK } = {}) {
       return res.status(400).json({ error: 'invalid' });
     }
     let result;
-    try { result = await persist(createHash('sha256').update(b.token).digest('hex'), b.choice); }
+    try { result = await persist(b.token, b.choice); }
     catch { return res.status(503).json({ error: 'unavailable' }); }
     if (result === b.choice) return res.status(200).json({ saved: b.choice });
     if (result === 'declined') return res.status(409).json({ error: 'declined' });
