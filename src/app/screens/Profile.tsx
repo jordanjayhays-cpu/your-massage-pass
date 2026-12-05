@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Loader2, LogOut, ArrowLeft, Camera, UserCircle, Gift, Copy, Share2, ChevronDown, Check, Sparkles, Clock, CalendarCheck } from "lucide-react";
 import { LanguageFlagToggle } from "@/components/LanguageFlagToggle";
 import { useTranslation } from "react-i18next";
-import MarketingOptInCard from "@/app/components/MarketingOptInCard";
+import EmailOffersPreferenceCard from "@/app/components/EmailOffersPreferenceCard";
 import {
   REFERRAL_REWARD_EUR,
   getOrCreateReferralCode,
@@ -1405,16 +1405,9 @@ export default function Profile() {
           </div>
         </div>
 
-        {/* Offers (the Kelly rule, 19 Nov): the same two equal buttons as at
-            booking, saved on tap. Also the place to change your mind: the
-            latest answer is the one that counts. */}
-        <MarketingOptInCard
-          className="mt-5"
-          email={user?.email ?? null}
-          source="profile"
-          lang={i18n.language}
-          getAccessToken={async () => (await supabase.auth.getSession()).data.session?.access_token ?? null}
-        />
+        {user?.email && user.email_confirmed_at && (
+          <EmailOffersPreferenceCard key={user.id + ':' + user.email} rawLang={i18n.language} />
+        )}
       </div>
 
       {/* Save success card */}
