@@ -30,6 +30,9 @@ test('GET and HEAD are read-only and disallow caching and framing',async()=>{
   const g=await req('GET',{choice:'yes',token:yes});
   assert.equal(g.status,200);assert.match(g.headers['cache-control'],/no-store/);
   assert.match(g.headers['content-security-policy'],/frame-ancestors 'none'/);
+  assert.match(g.headers['content-security-policy'],/img-src 'self'/);
+  assert.match(g.value,/<h1>One last step\.<\/h1>/);
+  assert.match(g.value,/Your choice does not affect booking emails or WhatsApp messages\./);
   assert.equal((await req('HEAD')).value,'');
   assert.equal((await req('PUT')).status,405);assert.deepEqual(calls,[]);
 });
