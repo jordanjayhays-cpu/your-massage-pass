@@ -40,3 +40,13 @@ test('edge exposes only results verified by the database and fails closed',async
   assert.equal((await fixture(answer,dbStatus).handler(req(valid))).status,edgeStatus);
  }
 });
+
+test('Spanish proof cannot be reused under the legacy English digest',async()=>{
+ const {handler,calls}=fixture('yes');
+ assert.equal((await handler(req({...valid,language:'es'}))).status,200);
+ assert.equal((await handler(req(valid))).status,200);
+ assert.equal(calls[0].data.p_digest,createHash('sha256').update('mc-email-consent/es/v1:'+token).digest('hex'));
+ assert.equal(calls[1].data.p_digest,createHash('sha256').update(token).digest('hex'));
+ assert.notEqual(calls[0].data.p_digest,calls[1].data.p_digest);
+ assert.equal((await handler(req({...valid,language:'xx'}))).status,400);
+});
