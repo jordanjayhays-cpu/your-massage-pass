@@ -10,7 +10,8 @@ const hash=x=>createHash('sha256').update(x).digest('hex');
 function setup(){
   let choice, expired=false;
   const calls=[];
-  const h=makeHandler({persist:async(d,c)=>{
+  const h=makeHandler({persist:async(token,c)=>{
+    const d = hash(token);
     calls.push([d,c]);
     if(expired||d!==hash(c==='yes'?yes:no))return 'invalid';
     if(c==='yes'&&choice==='no')return 'declined';
