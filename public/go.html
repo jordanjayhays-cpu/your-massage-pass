@@ -33,10 +33,9 @@
     needs one) and an optional WhatsApp number. Send is never silently
     disabled: it checks on tap and says what is missing, next to the field.
   - The reminder is one opt-in toggle, off by default.
-  - The offers question (the Kelly rule, 19 Nov): a notice naming Massage
-    Club, the channels and how to stop, with two equal buttons and nothing
-    chosen. Optional: the request goes whatever the answer. After the request
-    is saved, the answer goes to the `consent` function (marketing_optins).
+  - On the confirmation screen, the optional email-only offers question has
+    two equal buttons, neither preselected. Choices are separate from booking
+    and WhatsApp, and only a fresh request can record a choice.
   - The sent screen shows the request number and what happens next. The
     WhatsApp button only shows with a phone, because the bot joins a web
     request by its "(#id)" plus the same phone (wa-bot WEB_HANDOFF_RE).
@@ -182,6 +181,8 @@ h2{font-size:clamp(30px,8.6vw,38px);margin:4px 0 6px}
 .consent{font-size:13px;color:var(--muted);line-height:1.45;margin:10px 4px 0}
 /* Offers question (the Kelly rule, 19 Nov): a notice and two equal buttons,
    nothing pre-selected, optional. The request goes whatever the answer. */
+#mkCard[hidden],#mkBtns[hidden],#mkStatus[hidden]{display:none}
+.mk h3{margin:0 0 7px;font:400 25px/1.1 "Instrument Serif",Georgia,serif}
 .mk{margin-top:20px;background:rgba(255,253,251,.72);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}
 .mk p{font-size:14px;line-height:1.45;color:var(--ink);margin:0 2px 10px}
 .mk p a{color:inherit;text-decoration:underline;text-underline-offset:3px;font-weight:600}
@@ -617,14 +618,6 @@ body{padding-bottom:var(--consent-h,0px)}
         </div>
         <button type="button" class="tog" id="remind" role="switch" aria-checked="false"><span class="box"></span><span data-t="remind"></span></button>
         <p class="consent" id="consent" data-t="consent" hidden></p>
-        <!-- Offers (the Kelly rule): optional, two equal buttons, none chosen. -->
-        <div class="mk" role="group" aria-labelledby="mkQ">
-          <p id="mkQ"></p>
-          <div class="two" id="mkBtns">
-            <button type="button" class="chip" data-mk="yes" aria-pressed="false"></button>
-            <button type="button" class="chip" data-mk="no" aria-pressed="false"></button>
-          </div>
-        </div>
         <div class="err" id="sendErr" role="alert"></div>
         <button type="submit" class="cta" id="send" data-t="send"></button>
         <p class="privacy" id="privacy"></p>
@@ -644,9 +637,17 @@ body{padding-bottom:var(--consent-h,0px)}
       </div>
       <button class="hiwbtn" type="button" data-video="done"><span class="pl" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="#fff"/></svg></span><span data-t="hiwWait"></span></button>
       <p class="mail" id="mail"></p>
-      <p class="mkfail" id="mkFail" role="status" hidden></p>
       <div id="waSlot"></div>
       <p class="fine" data-t="fine"></p>
+      <section class="mk" id="mkCard" aria-labelledby="mkHeading" hidden>
+        <h3 id="mkHeading"></h3>
+        <p id="mkQ"></p>
+        <div class="two" id="mkBtns">
+          <button type="button" class="chip" data-mk="yes"></button>
+          <button type="button" class="chip" data-mk="no"></button>
+        </div>
+        <p id="mkStatus" role="status" tabindex="-1" hidden></p>
+      </section>
     </section>
 
   </div>
@@ -791,10 +792,12 @@ const T = {
     blocked: "We book therapeutic massage at licensed studios, nothing else.",
     remind: "Remind me in a month to book again",
     consent: "Massage Club will message you on WhatsApp or email in a month, when it's time to book again. To stop it, reply STOP on WhatsApp or write to support@massageclub.io.",
-    // The Kelly rule (19 Nov). mkQ is saved word for word with the answer.
-    mkQ: "Can Massage Club send you offers and reminders to book again, by email and WhatsApp? You can stop any time with one tap, or by writing to support@massageclub.io.",
-    mkYes: "Yes, send me offers", mkNo: "No thanks", mkPrivacy: "Privacy",
-    mkFail: "We could not save your answer about offers.", mkRetry: "Try again", mkSaved: "Saved. Thank you.",
+    mkHeading: "Get Madrid massage deals without calling around.",
+    mkQ: "We check with local studios and email you occasional offers we find. Unsubscribe anytime.",
+    mkYes: "Yes, email me offers", mkNo: "No thanks", mkPrivacy: "Privacy",
+    mkFail: "Your request is already in. We couldn’t save your email choice. Tap the same button to try again.",
+    mkSaving: "Saving your choice…", mkSavedYes: "You’re on the email offers list.", mkSavedNo: "Got it. This won’t sign you up for offers.",
+    mkClosed: "Your request is already in. This email choice is no longer available.",
     send: "Send my request", sending: "Sending…", sendErr: "That didn't go through. Try again, or <a>message us on WhatsApp</a>.",
     privacy: "Massage Club (Kinsol LLC) uses your details for this request, and to send offers only if you say yes. To see, correct or delete them, write to support@massageclub.io. <a>Privacy</a>", privacyRemind: "Massage Club (Kinsol LLC) uses your details for this request, for the reminder you asked for, and to send offers only if you say yes. To see, correct or delete them, write to support@massageclub.io. <a>Privacy</a>",
     doneTitle: "Request sent. We're asking the studios now.",
@@ -846,9 +849,12 @@ const T = {
     blocked: "Reservamos masajes terapéuticos en centros con licencia, nada más.",
     remind: "Recuérdame en un mes para volver a reservar",
     consent: "Massage Club te escribirá por WhatsApp o email dentro de un mes, cuando toque volver. Para pararlo, responde STOP por WhatsApp o escribe a support@massageclub.io.",
-    mkQ: "¿Puede Massage Club enviarte ofertas y recordatorios para volver a reservar, por email y WhatsApp? Puedes darte de baja cuando quieras con un toque o escribiendo a support@massageclub.io.",
-    mkYes: "Sí, quiero ofertas", mkNo: "No, gracias", mkPrivacy: "Privacidad",
-    mkFail: "No se ha podido guardar tu respuesta sobre las ofertas.", mkRetry: "Inténtalo de nuevo", mkSaved: "Guardado. Gracias.",
+    mkHeading: "Consigue ofertas de masajes en Madrid sin llamar a varios estudios.",
+    mkQ: "Consultamos con estudios locales y te enviamos por correo las ofertas que encontremos, de vez en cuando. Puedes darte de baja cuando quieras.",
+    mkYes: "Sí, enviadme ofertas por email", mkNo: "No, gracias", mkPrivacy: "Privacidad",
+    mkFail: "Tu solicitud ya está enviada. No hemos podido guardar tu elección. Pulsa el mismo botón para intentarlo de nuevo.",
+    mkSaving: "Guardando tu elección…", mkSavedYes: "Ya estás en la lista de ofertas por correo.", mkSavedNo: "Entendido. No te apuntaremos a la lista de ofertas.",
+    mkClosed: "Tu solicitud ya está enviada. Esta opción de correo ya no está disponible.",
     send: "Enviar mi solicitud", sending: "Enviando…", sendErr: "No se ha enviado. Inténtalo de nuevo o <a>escríbenos por WhatsApp</a>.",
     privacy: "Massage Club (Kinsol LLC) usa tus datos para esta solicitud y, solo si dices que sí, para enviarte ofertas. Para verlos, corregirlos o borrarlos, escribe a support@massageclub.io. <a>Privacidad</a>", privacyRemind: "Massage Club (Kinsol LLC) usa tus datos para esta solicitud, para el recordatorio que pediste y, solo si dices que sí, para enviarte ofertas. Para verlos, corregirlos o borrarlos, escribe a support@massageclub.io. <a>Privacidad</a>",
     doneTitle: "Solicitud enviada. Ya estamos preguntando a los centros.",
@@ -942,8 +948,6 @@ const ORDER = ["massage", "day", "time", "where", "you", "done"];
 const S = {
   massage: null, day: null, times: [], multi: false, area: null, loc: null, other: false,
   therapist: "any", remind: false, people: "1",
-  // Offers answer: null (not answered), "yes" or "no". Never defaults to yes.
-  mk: null,
 };
 // The bot's "special massage" pattern (wa-bot copy.ts EROTIC_RE). A match in
 // the note gets the standard line and nothing is sent, then or later.
@@ -1073,13 +1077,6 @@ function paint() {
   $("remind").setAttribute("aria-checked", String(S.remind));
   $("remind").querySelector(".box").innerHTML = TICK;
   $("consent").hidden = !S.remind;
-  $("mkQ").innerHTML = `${esc(t("mkQ"))} <a href="${langHref("/privacy")}">${esc(t("mkPrivacy"))}</a>`;
-  $("mkBtns").querySelectorAll("[data-mk]").forEach((b) => {
-    const on = S.mk === b.dataset.mk;
-    b.textContent = t(b.dataset.mk === "yes" ? "mkYes" : "mkNo");
-    b.classList.toggle("sel", on);
-    b.setAttribute("aria-pressed", String(on));
-  });
   // Field errors that are showing follow the language too.
   for (const k of ["name", "email", "phone"]) if ($(k).classList.contains("bad")) setErr(k, true);
   if ($("emailTypo").innerHTML) showTypo();
@@ -1234,7 +1231,8 @@ function restore() {
   try {
     const v = JSON.parse(sessionStorage.getItem(SAVE_KEY) || "null");
     if (!v || v.v !== 1 || !v.S) return 0;
-    Object.assign(S, v.S, { day: null });
+    const { mk: _previousOffersChoice, ...draft } = v.S;
+    Object.assign(S, draft, { day: null });
     // A day that has passed (or today, once it is too late) is asked again.
     S.day = v.S.day ? dayList().find((d) => d.iso === v.S.day) || null : null;
     if (!S.day) S.times = [];
@@ -1401,49 +1399,57 @@ for (const k of ["name", "email", "phone"]) $(k).addEventListener("blur", () => 
 
 $("therapist").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) { S.therapist = b.dataset.v; paint(); } };
 $("remind").onclick = () => { S.remind = !S.remind; paint(); };
-// A second tap on the chosen answer takes it back to "not answered".
-$("mkBtns").onclick = (e) => {
-  const b = e.target.closest("[data-mk]"); if (!b) return;
-  S.mk = S.mk === b.dataset.mk ? null : b.dataset.mk;
-  once("mk_" + (S.mk || "clear"));
-  save(); paint();
+// Only show this after the request is saved. Keep its temporary token in memory.
+const BOOKING_OFFERS = LEAD.replace(/lead$/, "mc-booking-email-offers");
+$("mkBtns").onclick = async (e) => {
+  const button = e.target.closest("[data-mk]");
+  if (!button || !sent?.offerToken || sent.offerState === "saving" ||
+      sent.offerState === "saved" || sent.offerState === "closed") return;
+  const choice = button.dataset.mk;
+  if (sent.offerChoice && sent.offerChoice !== choice) return;
+  const model = sent;
+  model.offerChoice = choice;
+  if (choice === "yes" && consentGranted()) once("req_email_offers_yes_tap");
+  const language = model.offerLanguage ?? L;
+  model.offerLanguage = language;
+  model.offerState = "saving";
+  renderBookingOffers();
+  try {
+    const response = await fetch(BOOKING_OFFERS, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ choice, language, token: model.offerToken }),
+      signal: AbortSignal.timeout(8500),
+    });
+    const data = await response.json().catch(() => ({}));
+    model.offerState = response.ok && data.saved === choice ? "saved" :
+      [409, 410].includes(response.status) ? "closed" : "failed";
+  } catch { model.offerState = "failed"; }
+  if (model === sent) {
+    if (choice === "yes" && model.offerState === "saved" && consentGranted()) once("req_email_offers_yes_saved");
+    renderBookingOffers();
+    if (model.offerState === "saved" || model.offerState === "closed") $("mkStatus").focus();
+  }
 };
 
-// ---------- The offers answer (the Kelly rule, 19 Nov) ----------
-// Saved by the `consent` function into marketing_optins, only after the
-// request itself went through: the booking never waits for this and never
-// depends on it (LOPDGDD 6.3). The exact words shown and their language go
-// with the answer (GDPR art. 7). One retry; a failure is tracked, logged and
-// shown on the sent screen with a Try again, never silent.
-const CONSENT = "https://jglftdstrowwckwqmpue.supabase.co/functions/v1/consent";
-// KEEP IN SYNC with EMAIL_RE in supabase/functions/consent/index.ts and
-// EMAIL_OK in src/lib/marketingOptIn.ts.
-const CONSENT_EMAIL_RE = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]{2,}$/;
-async function postConsent(payload) {
-  try {
-    const r = await fetch(CONSENT, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    const j = await r.json().catch(() => ({}));
-    return r.ok && j && j.ok === true ? { ok: true } : { ok: false, why: "http_" + r.status };
-  } catch (e) {
-    return { ok: false, why: String(e && e.message || e).slice(0, 80) || "network" };
+function renderBookingOffers() {
+  const card = $("mkCard");
+  card.hidden = !sent?.offerToken;
+  if (card.hidden) return;
+  $("mkHeading").textContent = t("mkHeading");
+  $("mkQ").innerHTML = `${esc(t("mkQ"))} <a href="${langHref("/privacy")}">${esc(t("mkPrivacy"))}</a>`;
+  const state = sent.offerState;
+  const buttons = $("mkBtns");
+  buttons.hidden = state === "saved" || state === "closed";
+  for (const b of buttons.querySelectorAll("[data-mk]")) {
+    b.textContent = t(b.dataset.mk === "yes" ? "mkYes" : "mkNo");
+    b.disabled = state === "saving" || (!!sent.offerChoice && sent.offerChoice !== b.dataset.mk);
   }
-}
-async function saveMk() {
-  const p = sent && sent.mkPayload;
-  if (!p) return;
-  sent.mk = "saving";
-  let res = await postConsent(p);
-  // Only a server or network failure is retried: a refusal (4xx) would not change.
-  if (!res.ok && !/^http_4/.test(res.why)) { await new Promise((ok) => setTimeout(ok, 1500)); res = await postConsent(p); }
-  if (res.ok) {
-    sent.mk = sent.mkRetried ? "saved" : "ok";
-    track("consent_saved", { source: p.source, choice: p.choice, retried: !!sent.mkRetried });
-  } else {
-    sent.mk = "failed";
-    track("consent_save_error", { source: p.source, choice: p.choice, error: res.why });
-    console.error("[consent] the offers answer was not saved", res.why);
-  }
-  if (cur === ORDER.indexOf("done")) renderDone();
+  const status = $("mkStatus");
+  status.hidden = !state;
+  status.textContent = !state ? "" : t(
+    state === "saved" ? (sent.offerChoice === "yes" ? "mkSavedYes" : "mkSavedNo") :
+      state === "closed" ? "mkClosed" : state === "saving" ? "mkSaving" : "mkFail"
+  );
 }
 
 // The same words the website wizard sends, so studios read one format.
@@ -1500,6 +1506,7 @@ $("youForm").onsubmit = async (ev) => {
     date: S.day && S.day.iso !== "Flexible" ? S.day.iso : undefined,
     time1: S.times.length ? S.times[0].padStart(5, "0") : undefined,
     name, first_name: name.split(" ")[0], phone, email, lang: L, source: "go-page-" + SRC, notes: notes || undefined,
+    email_offer_choice_v1: true,
     prefs: {
       service: S.massage, pressure: null, therapist_gender: S.therapist && S.therapist !== "any" ? S.therapist : null,
       every_days: S.remind ? 30 : null, remind_ok: S.remind, day1: S.day && S.day.iso !== "Flexible" ? S.day.iso : null,
@@ -1514,23 +1521,7 @@ $("youForm").onsubmit = async (ev) => {
     track("req_submit_ok", { request_id: j.id, has_phone: !!phone, gender: S.therapist, massage: S.massage, times: S.times.length, located: !!S.loc, remind: S.remind ? 30 : 0, people: isGroup() ? people : null, has_note: !!note, other_area: S.other, flexible: !!(S.day && S.day.i === 99), attempts });
     forget();
     btn.textContent = t("send"); btn.disabled = false;
-    done(j.id, name, phone || "", email);
-    // Only an answer the customer gave is saved; no answer saves nothing.
-    if (S.mk === "yes" || S.mk === "no") {
-      const rid = Number(j.id);
-      // The consent function's own email check (normEmail there) is stricter
-      // than the form's: an address it would refuse is left out, so the answer
-      // still goes with the phone instead of failing whole.
-      const mkEmail = String(email || "").trim().toLowerCase();
-      const mkPhone = phone ? phone.replace(/\D/g, "") : "";
-      sent.mkPayload = {
-        choice: S.mk, source: "go_page", wording: T[L].mkQ, lang: L,
-        email: mkEmail.length <= 254 && CONSENT_EMAIL_RE.test(mkEmail) ? mkEmail : undefined,
-        phone: mkPhone.length >= 6 && mkPhone.length <= 15 ? mkPhone : undefined,
-        request_id: Number.isSafeInteger(rid) && rid > 0 ? rid : undefined,
-      };
-      void saveMk();
-    }
+    done(j.id, name, phone || "", email, j.email_offer_token);
   } catch (e) {
     track("req_submit_error", { error: String(e && e.message || e).slice(0, 120) });
     $("sendErr").innerHTML = t("sendErr").replace("<a>", `<a href="https://wa.me/${BOT}">`);
@@ -1538,10 +1529,20 @@ $("youForm").onsubmit = async (ev) => {
   }
 };
 
-function done(id, name, phone, email) {
-  sent = { id, name, phone, email };
+function done(id, name, phone, email, offerToken) {
+  sent = { id, name, phone, email, offerToken: typeof offerToken === "string" ? offerToken : null };
   renderDone();
   go("done");
+  // Count an impression only when the prompt is actually in view, for
+  // analytics-consenting visitors. No request id, token or contact fields.
+  if (sent.offerToken && typeof IntersectionObserver !== "undefined") {
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some(entry => entry.intersectionRatio >= 0.25)) return;
+      if (consentGranted()) once("req_email_offers_seen");
+      observer.disconnect();
+    }, { threshold: 0.25 });
+    observer.observe($("mkCard"));
+  }
   try { history.replaceState({ mcReq: "done" }, ""); } catch {}
 }
 
@@ -1571,17 +1572,7 @@ function renderDone() {
   // The full address, so a typo can still be seen: it is the customer's own
   // screen, seconds after they typed it.
   $("mail").innerHTML = email ? `${MAIL}<span>${esc(t("mail").replace("{m}", email))}</span>` : "";
-  // The offers answer, only when its save failed (or was saved on a retry).
-  const mkEl = $("mkFail");
-  if (sent.mk === "failed" || (sent.mk === "saving" && sent.mkRetried)) {
-    mkEl.hidden = false; mkEl.className = "mkfail";
-    mkEl.innerHTML = `${esc(t("mkFail"))} <button type="button" id="mkRetry"${sent.mk === "saving" ? " disabled" : ""}>${esc(t("mkRetry"))}</button>`;
-    $("mkRetry").onclick = () => { if (sent.mk === "saving") return; sent.mkRetried = true; sent.mk = "saving"; renderDone(); void saveMk(); };
-  } else if (sent.mk === "saved") {
-    mkEl.hidden = false; mkEl.className = "mkfail ok"; mkEl.textContent = t("mkSaved");
-  } else {
-    mkEl.hidden = true; mkEl.textContent = "";
-  }
+  renderBookingOffers();
   // The bot joins this request only by its number plus the same phone, so
   // the button shows only when both exist. "(#id)" must follow "website" or
   // "la web" directly (wa-bot WEB_HANDOFF_RE).
