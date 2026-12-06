@@ -12,7 +12,6 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { CONSENT_COPY } from "@/lib/marketingOptIn";
 
 const ROOT = path.resolve(__dirname, "../..");
 const CONTACT_INPUT = /type="(email|tel)"|inputMode="(email|tel)"|autoComplete="(email|tel)"/;
@@ -79,14 +78,15 @@ describe("every form that takes an email or phone asks about offers (the Kelly r
     }
   });
 
-  it("the homepage request form carries the notice and both buttons, in English and Spanish", () => {
+  it("the homepage request form asks about email offers only after the request succeeds", () => {
     const go = fs.readFileSync(path.join(ROOT, "public/go.html"), "utf8");
-    for (const lang of ["en", "es"] as const) {
-      expect(go).toContain(CONSENT_COPY[lang].notice);
-      expect(go).toContain(`"${CONSENT_COPY[lang].yes}"`);
-      expect(go).toContain(`"${CONSENT_COPY[lang].no}"`);
-    }
-    expect(go).toMatch(/data-mk="yes"/);
-    expect(go).toMatch(/data-mk="no"/);
+    const markup = go.slice(go.indexOf('data-s="done"'), go.indexOf('<!-- 900px'));
+    expect(markup).toContain('id="mkCard" aria-labelledby="mkHeading" hidden');
+    expect(markup).toMatch(/data-mk="yes"/);
+    expect(markup).toMatch(/data-mk="no"/);
+    expect(go.slice(go.indexOf('id="youForm"'), go.indexOf('data-s="done"'))).not.toContain('data-mk=');
+    expect(go).toContain("Yes, email me offers");
+    expect(go).toContain("Sí, enviadme ofertas por email");
+    expect(go).toContain("done(j.id, name, phone || \"\", email, j.email_offer_token)");
   });
 });
