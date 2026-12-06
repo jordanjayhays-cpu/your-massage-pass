@@ -70,7 +70,7 @@ const COPY = {
 } as const;
 
 
-export default function MassageList() {
+export default function MassageList({ mapFirst = false }: { mapFirst?: boolean }) {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { set } = useBooking();
@@ -181,7 +181,7 @@ export default function MassageList() {
   const lang: "en" | "es" = i18n.language?.startsWith("es") ? "es" : "en";
   const c = COPY[lang];
   // The request flow (go.html) for visitors who would rather we ask for them.
-  const requestHref = `/reserve?src=studios${lang === "es" ? "&lang=es" : ""}`;
+  const requestHref = `/reserve?src=${mapFirst ? "home" : "studios"}${lang === "es" ? "&lang=es" : ""}`;
 
   // ── Scroll memory: Back from a studio page returns to the same card. ──
   // On phones this screen scrolls inside its own container (MobileFrame is one
@@ -350,6 +350,33 @@ export default function MassageList() {
         "--mc-map-full": `${Math.max(360, scrollerH)}px`,
       } as React.CSSProperties)
     : undefined;
+
+  // On the homepage put the map before the results on phones and in focus order.
+  const studioMap = (
+    <div
+      className={cn(
+        mapFirst ? "order-3" : "order-[6]",
+        "md:order-4 px-5 pt-5 min-[900px]:px-0 min-[900px]:pt-0 min-[900px]:sticky min-[900px]:top-4 min-[900px]:col-start-2 min-[900px]:row-start-1 lg:top-0 lg:col-start-3 lg:row-[1/6] lg:pl-6"
+      )}
+      style={mapStyle}
+    >
+      <StudioMap
+        shops={realShops}
+        heightClass="h-[230px] md:h-[360px] min-[900px]:h-[var(--mc-map-h,560px)] lg:h-[var(--mc-map-full,560px)]"
+        roundedClass="rounded-3xl min-[900px]:rounded-2xl lg:rounded-none"
+        frameClass="lg:border-0 lg:border-l lg:ring-0 lg:shadow-none"
+        desktopSticky
+        highlightedKey={hoverKey}
+        onHoverStudio={setHoverKey}
+        onSearchArea={setAreaBounds}
+        onUserLocation={(loc) => {
+          setUserLoc(loc);
+          setAreaName(savedLocationResult()?.areaName ?? null);
+        }}
+        onSelect={(shop) => handleBook(shop)}
+      />
+    </div>
+  );
 
   return (
     // From 1024px (7 Nov, Jordan: "the map should be bigger"): Airbnb layout.
@@ -530,7 +557,8 @@ export default function MassageList() {
             </button>
           </div>
 
-          {/* Studios list: first after the search on phones (order 4). */}
+          {mapFirst && studioMap}
+          {/* Studios list follows the map on the homepage. */}
           <div className="order-[4] md:order-5 px-5 pt-6 min-[900px]:px-0 min-[900px]:pt-5">
             <BookAgainChip className="mb-3" />
 
@@ -805,31 +833,7 @@ export default function MassageList() {
           </div>
         </div>
 
-        {/* Map: shared component, also used on /app/discovery. Follows the
-            list on phones, sits above it on tablets, and stays in view beside
-            it from 900px. From 1024px it fills the right of the window, from
-            the header to the bottom edge, square and flush. No location sheet
-            opens by itself: "Show distances" asks on a tap. */}
-        <div
-          className="order-[6] md:order-4 px-5 pt-5 min-[900px]:px-0 min-[900px]:pt-0 min-[900px]:sticky min-[900px]:top-4 min-[900px]:col-start-2 min-[900px]:row-start-1 lg:top-0 lg:col-start-3 lg:row-[1/6] lg:pl-6"
-          style={mapStyle}
-        >
-          <StudioMap
-            shops={realShops}
-            heightClass="h-[230px] md:h-[360px] min-[900px]:h-[var(--mc-map-h,560px)] lg:h-[var(--mc-map-full,560px)]"
-            roundedClass="rounded-3xl min-[900px]:rounded-2xl lg:rounded-none"
-            frameClass="lg:border-0 lg:border-l lg:ring-0 lg:shadow-none"
-            desktopSticky
-            highlightedKey={hoverKey}
-            onHoverStudio={setHoverKey}
-            onSearchArea={setAreaBounds}
-            onUserLocation={(loc) => {
-              setUserLoc(loc);
-              setAreaName(savedLocationResult()?.areaName ?? null);
-            }}
-            onSelect={(shop) => handleBook(shop)}
-          />
-        </div>
+          {!mapFirst && studioMap}
       </div>
 
       {/* Footer: last on phones too, after the quiz and the map. The

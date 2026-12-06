@@ -2,8 +2,8 @@ import { useEffect, type ReactElement, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
 /**
- * One front door: "/", "/start", "/book" and "/booking" open the request flow
- * at /reserve (public/go.html through the vercel.json rewrite).
+ * Explicit booking links and attributed homepage visits still open /reserve.
+ * Ordinary homepage visits stay on the studio map.
  *
  * KEEP IN SYNC with the inline redirect script in index.html (right after the
  * viewport meta). That script runs before the bundle on a full page load; this
@@ -26,14 +26,15 @@ const AUTH_HASH = /access_token|refresh_token|error_description|type=(signup|mag
 const AUTH_QUERY_KEYS = ["code", "token", "token_hash", "error"];
 
 /** Google Ads click ids: a visitor carrying one is counted as src=google. */
-const AD_CLICK_KEYS = ["gclid", "gbraid", "wbraid"];
+const AD_CLICK_KEYS = ["gclid", "gbraid", "wbraid", "gad_source"];
+const CAMPAIGN_KEYS = ["src", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid"];
 
 const SESSION_KEY = /^sb-.*-auth-token$/;
 
 /** The src values go.html accepts. */
 const SRC_RE = /^[a-z0-9-]{1,20}$/;
 
-/** True when the browser holds a Supabase session (a signed-in visitor keeps Login on "/"). */
+/** True when the browser holds a Supabase session (signed-in visits do not enter the request flow automatically). */
 export function hasStoredSession(): boolean {
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -44,6 +45,13 @@ export function hasStoredSession(): boolean {
     /* storage blocked: treat as signed out */
   }
   return false;
+}
+
+/** Preserve the old root sign-in fallback for auth links and the explicit stay option. */
+export function homeUsesLogin(search: string, hash: string): boolean {
+  const params = new URLSearchParams(search);
+  return params.get("stay") === "1" ||
+    AUTH_HASH.test(hash) || AUTH_QUERY_KEYS.some((key) => params.has(key));
 }
 
 /**
@@ -72,9 +80,8 @@ export function requestFlowTarget(
   if (params.get("stay") === "1") return null;
 
   if (p === "/") {
-    if (AUTH_HASH.test(hash || "")) return null;
-    if (AUTH_QUERY_KEYS.some((k) => params.has(k))) return null;
-    if (hasSession) return null;
+    if (homeUsesLogin(search, hash) || hasSession) return null;
+    if (![...AD_CLICK_KEYS, ...CAMPAIGN_KEYS].some((key) => params.get(key))) return null;
   }
 
   // A valid src wins ("IG" and "ig_bio" count as "ig" and "ig-bio"); a

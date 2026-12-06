@@ -49,16 +49,13 @@ import MassageTypePage from "./pages/MassageTypePage";
 import BookingCard from "./pages/BookingCard";
 
 import { MASSAGE_TYPE_SLUGS } from "./lib/massageTypes";
-import { RequestFlowRedirect } from "./lib/requestFlowRedirect";
+import { RequestFlowRedirect, homeUsesLogin } from "./lib/requestFlowRedirect";
 
-/**
- * "/" opens the request flow (/reserve). Login stays here only for sign-in
- * links (Supabase tokens in the URL), signed-in visitors (Login forwards them
- * on), ?stay=1 and Lovable previews. Rules: src/lib/requestFlowRedirect.ts,
- * kept in sync with the inline script in index.html.
- */
+/** The booking homepage shows the map; existing campaign links and sign-in still work. */
 function HomeEntry() {
-  return <RequestFlowRedirect fallback={<Login />} />;
+  const { search, hash } = useLocation();
+  const login = homeUsesLogin(search, hash);
+  return <RequestFlowRedirect fallback={login ? <Login /> : <MassageList mapFirst />} />;
 }
 
 /**

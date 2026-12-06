@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import vm from "node:vm";
-import { requestFlowTarget } from "../requestFlowRedirect";
+import { homeUsesLogin, requestFlowTarget } from "../requestFlowRedirect";
 
 const HOST = "book.massageclub.io";
 
@@ -12,8 +12,9 @@ const target = (url: string, opts: { host?: string; session?: boolean } = {}) =>
 };
 
 describe("requestFlowTarget", () => {
-  it("sends / to the request flow with src=home", () => {
-    expect(target("/")).toBe("/reserve?src=home");
+  it("leaves direct homepage visits on the map", () => {
+    expect(target("/")).toBeNull();
+    expect(homeUsesLogin("", "")).toBe(false);
   });
 
   it("keeps every query parameter and adds src", () => {
@@ -24,12 +25,14 @@ describe("requestFlowTarget", () => {
     expect(p.get("utm_source")).toBe("ig");
   });
 
-  it("keeps lang and nt in order", () => {
-    expect(target("/?lang=es&nt=1")).toBe("/reserve?lang=es&nt=1&src=home");
+  it("does not mistake language or analytics preferences for an ad", () => {
+    expect(target("/?lang=es&nt=1")).toBeNull();
+    expect(homeUsesLogin("?lang=es&nt=1", "")).toBe(false);
   });
 
   it("labels Google Ads clicks src=google", () => {
     expect(target("/?gclid=x")).toBe("/reserve?gclid=x&src=google");
+    expect(target("/?gad_source=1")).toBe("/reserve?gad_source=1&src=google");
     expect(target("/start?gbraid=y")).toBe("/reserve?gbraid=y&src=google");
     expect(target("/book?wbraid=z")).toBe("/reserve?wbraid=z&src=google");
   });
@@ -58,9 +61,11 @@ describe("requestFlowTarget", () => {
     expect(target("/?code=abc")).toBeNull();
     expect(target("/?token_hash=abc&type=magiclink")).toBeNull();
     expect(target("/?error=access_denied")).toBeNull();
+    expect(homeUsesLogin("?code=abc", "")).toBe(true);
+    expect(homeUsesLogin("", "#type=recovery")).toBe(true);
   });
 
-  it("keeps a signed-in visitor on Login", () => {
+  it("keeps a signed-in visitor on the map and honors explicit booking links", () => {
     expect(target("/", { session: true })).toBeNull();
     // The session rule is for "/" only: the old wizard pages always leave.
     expect(target("/book", { session: true })).toBe("/reserve?src=book");
@@ -83,8 +88,8 @@ describe("requestFlowTarget", () => {
     // On every other host "/" is the marketing Home (App.tsx).
     expect(target("/", { host: "your-massage-pass.vercel.app" })).toBeNull();
     expect(target("/start", { host: "massageclub.io" })).toBeNull();
-    expect(target("/", { host: "localhost" })).toBe("/reserve?src=home");
-    expect(target("/", { host: "book.localhost" })).toBe("/reserve?src=home");
+    expect(target("/", { host: "localhost" })).toBeNull();
+    expect(target("/", { host: "book.localhost" })).toBeNull();
   });
 
   it("cleans a hand-typed src and replaces an invalid one", () => {
@@ -141,6 +146,7 @@ describe("index.html inline redirect matches requestFlowTarget", () => {
     ["/?lang=es&utm_source=ig"],
     ["/?lang=es&nt=1"],
     ["/?gclid=x"],
+    ["/?gad_source=1"],
     ["/?src=wa"],
     ["/start"],
     ["/book/"],
