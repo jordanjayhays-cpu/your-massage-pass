@@ -792,8 +792,8 @@ const T = {
     blocked: "We book therapeutic massage at licensed studios, nothing else.",
     remind: "Remind me in a month to book again",
     consent: "Massage Club will message you on WhatsApp or email in a month, when it's time to book again. To stop it, reply STOP on WhatsApp or write to support@massageclub.io.",
-    mkHeading: "Want a better deal on your next massage?",
-    mkQ: "Get occasional emails with offers we find from Madrid studios. We do the calling around. Unsubscribe anytime.",
+    mkHeading: "Get Madrid massage deals without calling around.",
+    mkQ: "We check with local studios and email you occasional offers we find. Unsubscribe anytime.",
     mkYes: "Yes, email me offers", mkNo: "No thanks", mkPrivacy: "Privacy",
     mkFail: "Your request is already in. We couldn’t save your email choice. Tap the same button to try again.",
     mkSaving: "Saving your choice…", mkSavedYes: "You’re on the email offers list.", mkSavedNo: "Got it. This won’t sign you up for offers.",
@@ -849,8 +849,8 @@ const T = {
     blocked: "Reservamos masajes terapéuticos en centros con licencia, nada más.",
     remind: "Recuérdame en un mes para volver a reservar",
     consent: "Massage Club te escribirá por WhatsApp o email dentro de un mes, cuando toque volver. Para pararlo, responde STOP por WhatsApp o escribe a support@massageclub.io.",
-    mkHeading: "¿Quieres una mejor oferta para tu próximo masaje?",
-    mkQ: "Recibe correos ocasionales con ofertas que encontramos en estudios de Madrid. Nosotros nos encargamos de llamar. Puedes darte de baja cuando quieras.",
+    mkHeading: "Consigue ofertas de masajes en Madrid sin llamar a varios estudios.",
+    mkQ: "Consultamos con estudios locales y te enviamos por correo las ofertas que encontremos, de vez en cuando. Puedes darte de baja cuando quieras.",
     mkYes: "Sí, enviadme ofertas por email", mkNo: "No, gracias", mkPrivacy: "Privacidad",
     mkFail: "Tu solicitud ya está enviada. No hemos podido guardar tu elección. Pulsa el mismo botón para intentarlo de nuevo.",
     mkSaving: "Guardando tu elección…", mkSavedYes: "Ya estás en la lista de ofertas por correo.", mkSavedNo: "Entendido. No te apuntaremos a la lista de ofertas.",
@@ -1409,6 +1409,7 @@ $("mkBtns").onclick = async (e) => {
   if (sent.offerChoice && sent.offerChoice !== choice) return;
   const model = sent;
   model.offerChoice = choice;
+  if (choice === "yes" && consentGranted()) once("req_email_offers_yes_tap");
   const language = model.offerLanguage ?? L;
   model.offerLanguage = language;
   model.offerState = "saving";
@@ -1424,6 +1425,7 @@ $("mkBtns").onclick = async (e) => {
       [409, 410].includes(response.status) ? "closed" : "failed";
   } catch { model.offerState = "failed"; }
   if (model === sent) {
+    if (choice === "yes" && model.offerState === "saved" && consentGranted()) once("req_email_offers_yes_saved");
     renderBookingOffers();
     if (model.offerState === "saved" || model.offerState === "closed") $("mkStatus").focus();
   }
@@ -1531,6 +1533,16 @@ function done(id, name, phone, email, offerToken) {
   sent = { id, name, phone, email, offerToken: typeof offerToken === "string" ? offerToken : null };
   renderDone();
   go("done");
+  // Count an impression only when the prompt is actually in view, for
+  // analytics-consenting visitors. No request id, token or contact fields.
+  if (sent.offerToken && typeof IntersectionObserver !== "undefined") {
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some(entry => entry.intersectionRatio >= 0.25)) return;
+      if (consentGranted()) once("req_email_offers_seen");
+      observer.disconnect();
+    }, { threshold: 0.25 });
+    observer.observe($("mkCard"));
+  }
   try { history.replaceState({ mcReq: "done" }, ""); } catch {}
 }
 

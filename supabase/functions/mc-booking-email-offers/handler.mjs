@@ -6,8 +6,8 @@ const bytes = s => Uint8Array.from(s.match(/../g), h => parseInt(h, 16));
 const hex = data => Array.from(new Uint8Array(data), b => b.toString(16).padStart(2, '0')).join('');
 const importKey = key => crypto.subtle.importKey('raw', text.encode(key), {name:'HMAC', hash:'SHA-256'}, false, ['sign', 'verify']);
 export const notices = Object.freeze({
-  en: 'Want a better deal on your next massage? Get occasional emails with offers we find from Madrid studios. We do the calling around. Unsubscribe anytime.',
-  es: '¿Quieres una mejor oferta para tu próximo masaje? Recibe correos ocasionales con ofertas que encontramos en estudios de Madrid. Nosotros nos encargamos de llamar. Puedes darte de baja cuando quieras.'
+  en: 'Get Madrid massage deals without calling around. We check with local studios and email you occasional offers we find. Unsubscribe anytime.',
+  es: 'Consigue ofertas de masajes en Madrid sin llamar a varios estudios. Consultamos con estudios locales y te enviamos por correo las ofertas que encontremos, de vez en cuando. Puedes darte de baja cuando quieras.'
 });
 export async function makeBookingOfferToken(key, id, email, now = time()) {
   if (!key || !Number.isSafeInteger(Number(id)) || Number(id) <= 0 ||
