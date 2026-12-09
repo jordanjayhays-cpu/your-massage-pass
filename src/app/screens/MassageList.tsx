@@ -4,7 +4,7 @@ import { findMassageType } from "@/lib/massageTypes";
 import { useTranslation } from "react-i18next";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
-import { Search, Star, MapPin, Heart, SlidersHorizontal, Clock, Sparkles, Loader2, Navigation, Compass } from "lucide-react";
+import { Search, Star, MapPin, Heart, SlidersHorizontal, Clock, Sparkles, Loader2, Navigation, Compass, MessageCircle } from "lucide-react";
 import { MASSAGE_TYPES, MassageType, MADRID_CENTER, distanceKm, type Massage } from "../data";
 import { useBooking } from "../BookingContext";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,7 @@ import CompareBar from "../components/CompareBar";
 import { StudioPhoto } from "../components/StudioPhoto";
 import { useFavouriteAction } from "../components/FavouriteSignupSheet";
 import { favouriteKey } from "@/lib/favourites";
+import { conciergeWhatsappUrl } from "../lib/whatsapp";
 
 
 
@@ -41,6 +42,8 @@ const COPY = {
     askUs: "Not sure which studio? Tell us what you want and we'll ask the studios for you.",
     fewHere: "Few studios here yet. Tell us what you want and we'll ask studios nearby.",
     askUsLink: "Ask us here",
+    whatsappUs: "WhatsApp us",
+    whatsappMessage: "Hi Massage Club! I'd like help finding a massage in Madrid.",
     headingMadrid: "Massage studios in Madrid",
     showDistances: "Show distances",
     findingYou: "Finding you…",
@@ -56,6 +59,8 @@ const COPY = {
     askUs: "¿No sabes qué centro? Dinos qué quieres y preguntamos a los centros por ti.",
     fewHere: "Todavía hay pocos centros aquí. Dinos qué quieres y preguntamos a centros cercanos.",
     askUsLink: "Pídelo aquí",
+    whatsappUs: "Escríbenos por WhatsApp",
+    whatsappMessage: "¡Hola, Massage Club! Me gustaría encontrar un masaje en Madrid.",
     headingMadrid: "Centros de masaje en Madrid",
     showDistances: "Ver distancias",
     findingYou: "Buscándote…",
@@ -452,6 +457,17 @@ export default function MassageList({ mapFirst = false }: { mapFirst?: boolean }
               <span>{c.askUs}</span>
               <span aria-hidden className="text-primary">→</span>
             </a>
+            {mapFirst && (
+              <a
+                href={conciergeWhatsappUrl(c.whatsappMessage)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex min-h-11 max-w-full items-center gap-2 rounded-xl border border-emerald-700/30 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              >
+                <MessageCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span>{c.whatsappUs}</span>
+              </a>
+            )}
           </div>
 
           {/* Search */}
