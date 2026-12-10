@@ -38,6 +38,16 @@ const SITE = "https://book.massageclub.io";
 
 export const GUIDES: { path: string; label: string }[] = [
   { path: "/massage-in-english-madrid", label: "Massage in English, Madrid" },
+  { path: "/guides/compare-massage-offers-madrid", label: "Compare massage offers in Madrid" },
+  { path: "/guides/massage-today-madrid", label: "Massage today in Madrid" },
+  { path: "/guides/request-a-massage-in-english-madrid", label: "Request a massage in English" },
+  { path: "/guides/ask-for-deep-tissue-madrid", label: "What to ask for: deep tissue" },
+  { path: "/guides/couples-massage-madrid", label: "Couples massage" },
+  { path: "/guides/massage-near-your-hotel-madrid", label: "Near your hotel" },
+  { path: "/guides/massage-duration-madrid", label: "Massage length" },
+  { path: "/guides/massage-comfort-madrid", label: "Your comfort" },
+  { path: "/guides/sunday-massage-madrid", label: "Sunday massage" },
+  { path: "/guides/spanish-massage-booking-phrases", label: "Spanish booking phrases" },
   { path: "/guides/massage-prices-madrid-study", label: "What a massage costs in Madrid (study)" },
   { path: "/guides/massage-prices-madrid", label: "Massage prices in Madrid" },
   { path: "/guides/your-first-massage-in-madrid", label: "Your first massage in Madrid" },
@@ -166,7 +176,7 @@ export function CalmaCard({ note }: { note?: string }) {
   );
 }
 
-export function GuideLinks({ exclude }: { exclude: string }) {
+export function GuideLinks({ exclude, showStudio = true }: { exclude: string; showStudio?: boolean }) {
   return (
     <nav className="mt-10 border-t border-border/60 pt-6">
       <p className="text-[11px] font-bold tracking-[0.18em] uppercase text-primary mb-2">Keep reading</p>
@@ -178,11 +188,11 @@ export function GuideLinks({ exclude }: { exclude: string }) {
             </Link>
           </li>
         ))}
-        <li>
+        {showStudio && <li>
           <Link to="/spa-calma" className="text-foreground hover:text-primary underline-offset-2 hover:underline transition">
             Calma Madrid: book a massage
           </Link>
-        </li>
+        </li>}
       </ul>
     </nav>
   );
