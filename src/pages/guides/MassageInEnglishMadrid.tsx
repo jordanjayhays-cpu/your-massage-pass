@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import LiteYouTube from "@/components/LiteYouTube";
 import HowItWorksVideo from "@/components/HowItWorksVideo";
 import GuideLayout, { CalmaCard, GuideLinks } from "./GuideLayout";
@@ -58,6 +59,25 @@ export default function MassageInEnglishMadrid() {
           English without phone calls, WhatsApp threads or guesswork.
         </p>
 
+        <aside aria-labelledby="request-in-english" className="mt-6 rounded-2xl border border-border/60 bg-card p-5 shadow-soft sm:p-6">
+          <p className="text-[11px] font-bold tracking-[0.18em] uppercase text-primary">The Massage Club concierge</p>
+          <h2 id="request-in-english" className="mt-1 font-display text-2xl text-foreground">
+            Tell us what you want. We’ll ask the studios.
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-foreground/85">
+            Pick a massage, an area and a time that suits you. We’ll ask Madrid studios for available times and prices,
+            then send you the offers. You decide whether to book and pay at the studio.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <a href="/reserve?src=guide-english&amp;lang=en" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-center text-sm font-semibold text-primary-foreground shadow-soft transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+              Request a massage <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+            </a>
+            <a href="/guides/massage-prices-madrid" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-2">
+              Compare Madrid massage prices
+            </a>
+          </div>
+        </aside>
+
         <LiteYouTube id="cYTLBYTVAwY" title="Massage in Madrid" className="mt-6" />
 
         <h2 className="font-display text-2xl text-foreground mt-8">The problem: bookings happen by phone, in Spanish</h2>
@@ -103,11 +123,10 @@ export default function MassageInEnglishMadrid() {
           </li>
         </ul>
 
-        <h2 className="font-display text-2xl text-foreground mt-8">Where you can book right now</h2>
+        <h2 className="font-display text-2xl text-foreground mt-8">A studio you can explore</h2>
         <p className="text-sm text-foreground/85 mt-2 leading-relaxed">
-          We're being honest about scale: Massage Club is new, and Calma Madrid in Chamberí is
-          currently our one live, bookable studio. More Madrid studios are joining, and we'd rather
-          list one studio you can actually book than fifty you can't.
+          Calma Madrid in Chamberí is one example. You can browse its menu in English before you
+          request a time. The studio confirms the available time and price before you commit.
         </p>
 
         <CalmaCard />
