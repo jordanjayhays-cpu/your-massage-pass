@@ -359,14 +359,12 @@ export default function Compare() {
                   </div>
                 )}
                 {/* As on the /studios cards: the studio's own photo, else its
-                    own labelled stock photo, else its initial and neighbourhood. */}
+                    decorative house artwork, else its initial and neighbourhood. */}
                 <Link to={studioPath(s)} aria-label={s.studio} className="block relative h-28 rounded-2xl overflow-hidden bg-secondary">
                   <StudioPhoto
                     name={s.studio}
                     hood={s.district || null}
                     ownImage={s.ownImage}
-                    stockImage={s.stockImage}
-                    width={560}
                   />
                 </Link>
                 <Link

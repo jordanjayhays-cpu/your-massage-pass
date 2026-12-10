@@ -1,108 +1,58 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { PlaceTile } from "./PlaceTile";
-import { sizedPhoto } from "@/lib/studioImages";
+import oldCandles from "@/assets/studios/ambience-candles.jpg";
+import oldOil from "@/assets/studios/oil-massage.jpg";
+import oldStretch from "@/assets/studios/thai-stretch.jpg";
 
-export type StockLabelSize = "sm" | "md" | "lg";
+// The site's original house images, used as decorative treatments on cards.
+// Deliberately omit the house room/interior images so a listing does not
+// suggest it is showing the actual venue's room.
+const HOUSE_ART = [oldCandles, oldOil, oldStretch] as const;
 
-const LABEL_CLASS: Record<StockLabelSize, string> = {
-  // 56 to 64px thumbnails: two short lines at most ("Photo d'illustration").
-  sm: "max-w-[calc(100%-8px)] rounded px-1 py-px text-[9px]",
-  md: "max-w-[calc(100%-12px)] rounded-md px-1.5 py-0.5 text-[10px]",
-  lg: "max-w-[calc(100%-24px)] rounded-md px-2 py-1 text-xs",
-};
-
-/** Bottom left corner by default; a page can move it clear of its own overlays. */
-const LABEL_POS: Record<StockLabelSize, string> = {
-  sm: "bottom-1 left-1",
-  md: "bottom-1.5 left-1.5",
-  lg: "bottom-3 left-3",
-};
-
-/**
- * "Stock photo" in the photo's corner. Every stock picture carries it, so no
- * stock photo is ever taken for the studio's own room. Hidden from screen
- * readers because the picture itself is decorative (alt="").
- */
-export function StockLabel({ size = "md", position }: { size?: StockLabelSize; position?: string }) {
-  const { t } = useTranslation();
-  return (
-    <span
-      aria-hidden="true"
-      data-testid="stock-label"
-      className={`pointer-events-none absolute z-[1] bg-black/60 font-medium leading-tight text-white ${LABEL_CLASS[size]} ${position ?? LABEL_POS[size]}`}
-    >
-      {t("app.common.stockPhoto", "Stock photo")}
-    </span>
-  );
+export function studioCardArt(name: string, hood: string | null) {
+  const key = name + "|" + (hood || "");
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = Math.imul(31, h) + key.charCodeAt(i) | 0;
+  return { src: HOUSE_ART[(h >>> 0) % HOUSE_ART.length], position: (h & 1) ? "40% 55%" : "60% 45%" };
 }
 
 /**
- * The picture for a studio, filling its positioned parent:
- * 1. its own photo (alt = the studio's name), no label;
- * 2. else its stock photo (alt="", decorative) with the "Stock photo" label;
- * 3. else, or when a picture fails to load, its letter tile (PlaceTile).
+ * Real studio photography takes precedence. Our older house art is clearly
+ * styled as decoration, not a photograph of the named studio.
  */
 export function StudioPhoto({
   name,
   hood = null,
   ownImage,
-  stockImage,
-  width = 480,
-  label = "md",
-  labelPosition,
   eager = false,
   imgClassName = "",
 }: {
   name: string;
   hood?: string | null;
   ownImage?: string | null;
-  stockImage?: string | null;
-  /** Width in CSS pixels times the screen density, for the stock CDN. */
-  width?: number;
-  label?: StockLabelSize;
-  /** Tailwind position classes for the label, e.g. "bottom-12 left-4". */
-  labelPosition?: string;
   eager?: boolean;
   imgClassName?: string;
 }) {
-  // The URLs that failed, so a new URL (another studio) is tried afresh.
   const [failed, setFailed] = useState<string[]>([]);
   const own = ownImage && !failed.includes(ownImage) ? ownImage : null;
-  const stock = !own && stockImage && !failed.includes(stockImage) ? stockImage : null;
+  const generic = studioCardArt(name, hood);
+  const markFailed = (src: string) => setFailed((urls) => [...urls, src]);
   const imgClass = `absolute inset-0 h-full w-full object-cover ${imgClassName}`;
 
   if (own) {
-    return (
-      <img
-        key={own}
-        src={own}
-        alt={name}
-        loading={eager ? "eager" : "lazy"}
-        decoding="async"
-        className={imgClass}
-        onError={() => setFailed((f) => [...f, own])}
-      />
-    );
+    return <img key={own} src={own} alt={name} loading={eager ? "eager" : "lazy"} decoding="async" className={imgClass} onError={() => markFailed(own)} />;
   }
-  if (stock) {
-    return (
-      <>
-        <img
-          key={stock}
-          src={sizedPhoto(stock, width)}
-          alt=""
-          loading={eager ? "eager" : "lazy"}
-          decoding="async"
-          data-stock-photo={stock}
-          className={imgClass}
-          onError={() => setFailed((f) => [...f, stock])}
-        />
-        <StockLabel size={label} position={labelPosition} />
-      </>
-    );
-  }
-  return <PlaceTile name={name} hood={hood} />;
+  if (failed.includes(generic.src)) return <PlaceTile name={name} hood={hood} />;
+
+  return (
+    <div aria-hidden="true" data-testid="studio-house-art" className="absolute inset-0 isolate overflow-hidden bg-[#F3E6DA]">
+      <img key={generic.src} src={generic.src} alt="" loading={eager ? "eager" : "lazy"} decoding="async"
+        className="absolute inset-0 h-full w-full object-cover opacity-65"
+        style={{ objectPosition: generic.position }}
+        onError={() => markFailed(generic.src)} />
+      <div className="absolute inset-0 bg-gradient-to-br from-[#4B2D23]/45 via-transparent to-[#E7A47A]/25" />
+    </div>
+  );
 }
 
 export default StudioPhoto;
