@@ -109,6 +109,7 @@ import MassagePricesMadrid from "./pages/guides/MassagePricesMadrid";
 import MassagePricesMadridStudy from "./pages/guides/MassagePricesMadridStudy";
 
 import DeepTissueMassageMadrid from "./pages/guides/DeepTissueMassageMadrid";
+import { CompareMassageOffersMadrid, MassageTodayMadrid } from "./pages/guides/RequestGuide";
 import MadridChamberi from "./pages/guides/MadridChamberi";
 import MadridSalamanca from "./pages/guides/MadridSalamanca";
 import MadridChamartin from "./pages/guides/MadridChamartin";
@@ -201,6 +202,8 @@ const App = () => (
           <Route path="/guides/massage-prices-madrid-study" element={<MassagePricesMadridStudy />} />
 
           <Route path="/guides/deep-tissue-massage-madrid" element={<DeepTissueMassageMadrid />} />
+          <Route path="/guides/compare-massage-offers-madrid" element={<CompareMassageOffersMadrid />} />
+          <Route path="/guides/massage-today-madrid" element={<MassageTodayMadrid />} />
           <Route path="/madrid/chamberi" element={<MadridChamberi />} />
           <Route path="/madrid/salamanca" element={<MadridSalamanca />} />
           <Route path="/madrid/chamartin" element={<MadridChamartin />} />

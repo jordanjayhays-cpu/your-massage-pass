@@ -9,3 +9,4 @@ Disallow: /booking-result
 Disallow: /review
 
 Sitemap: https://book.massageclub.io/sitemap.xml
+Sitemap: https://book.massageclub.io/massage-guides.xml
