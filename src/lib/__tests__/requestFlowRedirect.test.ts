@@ -12,8 +12,9 @@ const target = (url: string, opts: { host?: string; session?: boolean } = {}) =>
 };
 
 describe("requestFlowTarget", () => {
-  it("leaves direct homepage visits on the map", () => {
-    expect(target("/")).toBeNull();
+  it("opens the request form for direct booking homepage visits", () => {
+    expect(target("/")).toBe("/reserve?src=home");
+    expect(target("/", { host: "massageclub.io" })).toBeNull();
     expect(homeUsesLogin("", "")).toBe(false);
   });
 
@@ -26,7 +27,7 @@ describe("requestFlowTarget", () => {
   });
 
   it("does not mistake language or analytics preferences for an ad", () => {
-    expect(target("/?lang=es&nt=1")).toBeNull();
+    expect(target("/?lang=es&nt=1")).toBe("/reserve?lang=es&nt=1&src=home");
     expect(homeUsesLogin("?lang=es&nt=1", "")).toBe(false);
   });
 
@@ -65,7 +66,7 @@ describe("requestFlowTarget", () => {
     expect(homeUsesLogin("", "#type=recovery")).toBe(true);
   });
 
-  it("keeps a signed-in visitor on the map and honors explicit booking links", () => {
+  it("leaves a signed-in visitor to the login fallback and honors explicit booking links", () => {
     expect(target("/", { session: true })).toBeNull();
     // The session rule is for "/" only: the old wizard pages always leave.
     expect(target("/book", { session: true })).toBe("/reserve?src=book");
@@ -88,8 +89,8 @@ describe("requestFlowTarget", () => {
     // On every other host "/" is the marketing Home (App.tsx).
     expect(target("/", { host: "your-massage-pass.vercel.app" })).toBeNull();
     expect(target("/start", { host: "massageclub.io" })).toBeNull();
-    expect(target("/", { host: "localhost" })).toBeNull();
-    expect(target("/", { host: "book.localhost" })).toBeNull();
+    expect(target("/", { host: "localhost" })).toBe("/reserve?src=home");
+    expect(target("/", { host: "book.localhost" })).toBe("/reserve?src=home");
   });
 
   it("cleans a hand-typed src and replaces an invalid one", () => {

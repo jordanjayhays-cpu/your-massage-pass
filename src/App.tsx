@@ -49,13 +49,11 @@ import MassageTypePage from "./pages/MassageTypePage";
 import BookingCard from "./pages/BookingCard";
 
 import { MASSAGE_TYPE_SLUGS } from "./lib/massageTypes";
-import { RequestFlowRedirect, homeUsesLogin } from "./lib/requestFlowRedirect";
+import { RequestFlowRedirect } from "./lib/requestFlowRedirect";
 
-/** The booking homepage shows the map; existing campaign links and sign-in still work. */
+/** The booking homepage opens the request flow, except for sign-in and preview fallbacks. */
 function HomeEntry() {
-  const { search, hash } = useLocation();
-  const login = homeUsesLogin(search, hash);
-  return <RequestFlowRedirect fallback={login ? <Login /> : <MassageList mapFirst />} />;
+  return <RequestFlowRedirect fallback={<Login />} />;
 }
 
 /**

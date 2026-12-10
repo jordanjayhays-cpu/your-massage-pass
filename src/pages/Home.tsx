@@ -372,13 +372,11 @@ function StudioCard({ shop, href, freeTodayIds }: { shop: ShopWithSlug; href: st
       className="group bg-card border border-border/60 rounded-2xl overflow-hidden shadow-soft hover:shadow-elegant hover:border-primary/50 transition-all flex flex-col"
     >
       <div className="relative aspect-[4/3] bg-secondary overflow-hidden">
-        {/* Own photo, else the studio's labelled stock photo, else its tile. */}
+        {/* Studio photo or decorative house artwork. */}
         <StudioPhoto
           name={shop.studio}
           hood={shop.district || null}
           ownImage={shop.ownImage}
-          stockImage={shop.stockImage}
-          width={640}
           imgClassName="group-hover:scale-[1.03] transition-transform duration-500"
         />
       </div>

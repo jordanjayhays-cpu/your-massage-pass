@@ -2,8 +2,8 @@ import { useEffect, type ReactElement, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
 /**
- * Explicit booking links and attributed homepage visits still open /reserve.
- * Ordinary homepage visits stay on the studio map.
+ * The booking homepage and explicit booking links open /reserve.
+ * The studio map remains available at /studios.
  *
  * KEEP IN SYNC with the inline redirect script in index.html (right after the
  * viewport meta). That script runs before the bundle on a full page load; this
@@ -27,7 +27,6 @@ const AUTH_QUERY_KEYS = ["code", "token", "token_hash", "error"];
 
 /** Google Ads click ids: a visitor carrying one is counted as src=google. */
 const AD_CLICK_KEYS = ["gclid", "gbraid", "wbraid", "gad_source"];
-const CAMPAIGN_KEYS = ["src", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid"];
 
 const SESSION_KEY = /^sb-.*-auth-token$/;
 
@@ -81,7 +80,6 @@ export function requestFlowTarget(
 
   if (p === "/") {
     if (homeUsesLogin(search, hash) || hasSession) return null;
-    if (![...AD_CLICK_KEYS, ...CAMPAIGN_KEYS].some((key) => params.get(key))) return null;
   }
 
   // A valid src wins ("IG" and "ig_bio" count as "ig" and "ig-bio"); a

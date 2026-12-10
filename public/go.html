@@ -471,6 +471,12 @@ body{padding-bottom:var(--consent-h,0px)}
    sheet and loads only when someone opens it; the four steps sit under the
    massage choices, so the first question stays where it was. */
 .hiwbtn{display:inline-flex;align-items:center;gap:8px;margin:-6px 0 16px;padding:6px 14px 6px 6px;min-height:40px;border-radius:999px;background:var(--ink);color:#fff;font-size:14px;font-weight:700;box-shadow:0 8px 20px rgba(38,32,25,.18)}
+.front-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-6px 0 16px}
+.front-actions .hiwbtn{margin:0;min-height:44px}
+.front-wa{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:7px 12px;border:1px solid #6f9f81;border-radius:999px;background:#e8f5ed;color:#174e2d;font-size:14px;font-weight:700;text-decoration:none}
+.front-wa svg{width:16px;height:16px;flex:none}
+.front-wa:hover{background:#d7eee0}
+.front-wa:focus-visible{outline:2px solid #246647;outline-offset:3px}
 .hiwbtn .pl{width:28px;height:28px;border-radius:50%;background:var(--clay);display:grid;place-items:center;flex:none}
 .hiwbtn .pl svg{width:11px;height:11px;margin-left:2px}
 .hiw{margin:22px 0 0;padding:18px 16px;border-radius:22px;background:rgba(255,255,255,.72);border:1px solid var(--line)}
@@ -524,7 +530,13 @@ body{padding-bottom:var(--consent-h,0px)}
       <h1 class="hero" id="hero" data-t="h1" hidden></h1>
       <p class="price" data-price></p>
       <p class="sub how" data-t="how"></p>
-      <button class="hiwbtn" type="button" data-video="top"><span class="pl" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="#fff"/></svg></span><span data-t="hiwBtn"></span></button>
+      <div class="front-actions">
+        <button class="hiwbtn" type="button" data-video="top"><span class="pl" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="#fff"/></svg></span><span data-t="hiwBtn"></span></button>
+        <a class="front-wa" id="frontWhatsApp" target="_blank" rel="noopener noreferrer">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-8 8c-1.3 0-2.5-.3-3.6-.9L4 20l1.4-4.1A8 8 0 1 1 20 11.5Z"/></svg>
+          <span data-t="waHelp"></span>
+        </a>
+      </div>
       <div class="s1q">
         <div class="kicker" data-t="k1"></div>
         <h2 data-t="q1"></h2>
@@ -804,6 +816,7 @@ const T = {
     req: "Request #{n}", kMassage: "Massage", kWhen: "When", kWhere: "Where", kWho: "Who gives it", kPrice: "Price", kRemind: "Reminder", remindVal: "In a month",
     priceDone: "60 min · usually €50 to €85, paid at the studio", priceDoneCouples: "60 min · usually €50 to €85 per person, paid at the studio",
     nextTitle: "What happens next",
+    waHelp: "WhatsApp us", waHelpText: "Hi Massage Club! I'd like help finding a massage in Madrid.",
     hiwBtn: "Watch how it works · 22 s", hiwWait: "While you wait: watch how it works · 22 s",
     hiwTitle: "How Massage Club works",
     hiwSteps: [["Tell us what you want", "Massage, day, time and area. One request."], ["We ask several studios for you", "In Spanish, so you don't have to."], ["The studios send their offers", "Each one with space answers with a time and its price."], ["You get the best offer", "Nothing is booked until you tap Yes. You pay at the studio."]],
@@ -861,6 +874,7 @@ const T = {
     req: "Solicitud #{n}", kMassage: "Masaje", kWhen: "Cuándo", kWhere: "Dónde", kWho: "Quién te lo da", kPrice: "Precio", kRemind: "Recordatorio", remindVal: "Dentro de un mes",
     priceDone: "60 min · normalmente entre 50 y 85 €, se paga en el centro", priceDoneCouples: "60 min · normalmente entre 50 y 85 € por persona, se paga en el centro",
     nextTitle: "Qué pasa ahora",
+    waHelp: "Ayuda por WhatsApp", waHelpText: "¡Hola, Massage Club! Me gustaría encontrar un masaje en Madrid.",
     hiwBtn: "Mira cómo funciona · 22 s", hiwWait: "Mientras esperas: mira cómo funciona · 22 s",
     hiwTitle: "Cómo funciona Massage Club",
     hiwSteps: [["Nos dices qué quieres", "Masaje, día, hora y zona. Una sola petición."], ["Preguntamos a varios centros por ti", "Para que no tengas que hacerlo tú."], ["Los centros mandan sus ofertas", "Cada uno con hueco responde con una hora y su precio."], ["Te llega la mejor oferta", "No se reserva nada hasta que tocas Sí. Pagas en el centro."]],
@@ -1029,6 +1043,7 @@ function paint() {
   document.title = t("docTitle");
   $("lang").textContent = L === "es" ? "EN" : "ES";
   $("lang").setAttribute("aria-label", L === "es" ? "English" : "Español");
+  $("frontWhatsApp").href = "https://wa.me/" + BOT + "?text=" + encodeURIComponent(t("waHelpText"));
   document.querySelectorAll("[data-t]").forEach((el) => { const v = T[L][el.dataset.t]; if (typeof v === "string") el.textContent = v; });
   document.querySelectorAll("[data-ph]").forEach((el) => { el.placeholder = t(el.dataset.ph); });
   $("otherIn").setAttribute("aria-label", t("otherLabel"));
