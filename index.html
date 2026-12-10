@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- Attributed homepage visits and explicit booking links still open
-         /reserve before the bundle loads. Direct visits stay on the map.
+    <!-- The booking homepage and explicit booking links open /reserve
+         before the app bundle loads. The studio map stays at /studios.
          KEEP IN SYNC with requestFlowTarget() in src/lib/requestFlowRedirect.ts,
          which applies the same rules to client-side navigations. ES5 only. -->
     <script>
@@ -25,9 +25,6 @@
             // Supabase sign-in links land on "/": leave them to Login.
             if (/access_token|refresh_token|error_description|type=(signup|magiclink|recovery|invite)/.test(l.hash)) return;
             if (q.has('code') || q.has('token') || q.has('token_hash') || q.has('error')) return;
-            var keys = ['gclid', 'gbraid', 'wbraid', 'gad_source', 'src', 'utm_source', 'utm_medium',
-              'utm_campaign', 'utm_content', 'utm_term', 'fbclid'];
-            if (!keys.some(function (key) { return q.get(key); })) return;
             // Do not send signed-in visitors into the request flow automatically.
             for (var i = 0; i < localStorage.length; i++) {
               if (/^sb-.*-auth-token$/.test(localStorage.key(i) || '')) return;
