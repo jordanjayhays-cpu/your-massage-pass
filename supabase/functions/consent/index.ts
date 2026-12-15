@@ -78,8 +78,10 @@
 //     email only). A yes needs a link at most PERMISSION_YES_DAYS old; a no
 //     is always taken. A preview link (sent only to Jordan) checks everything
 //     and saves nothing. Jordan is emailed each real answer.
-//   POST { action: "permission_send", request_id, mode, lang? }  header x-cron-key
-//     Builds the permission email for one of the four requests and, by mode:
+//   POST { action: "permission_send", request_id, mode }  header x-cron-key
+//     Builds the permission email for one of the four requests (in the
+//     language PERMISSION_LANG gives it; a lang that disagrees is refused)
+//     and, by mode:
 //     "dry_run" (default) returns it with the token masked, sends nothing;
 //     "preview" sends it to jordan@massageclub.io with a preview link;
 //     "send" sends it to the customer, 09:00-21:00 Madrid only, after
@@ -321,13 +323,20 @@ export const PERMISSION_CHANNEL = "email";
 export const PERMISSION_PAGE = "https://book.massageclub.io/offers-permission";
 export const PRIVACY_PAGE = "https://book.massageclub.io/privacy";
 export const PERMISSION_YES_DAYS = 90;   // a yes needs a link at most this old; a no is always taken
+// The language each email goes in (Jordan, 4 Dec 2026 pop-up): request #67
+// was made in Spanish and gets the Spanish email; the other three get
+// English. Fixed here so nobody has to remember it at send time.
+export const PERMISSION_LANG: Record<number, "en" | "es"> = { 50: "en", 67: "es", 110: "en", 126: "en" };
 // The notice the page shows next to the two buttons, saved word for word
 // with the answer. Changing it needs the page's copy (PERMISSION_COPY in
 // src/lib/marketingOptIn.ts) to change with it, and Jordan's yes.
 export const PERMISSION_WORDING: Record<"en" | "es", string> = {
   en: "Would you like Massage Club to email you occasional offers: deals that studios give Massage Club customers, and new studios you can book? You can stop any time with the unsubscribe link in any offer email, or by writing to support@massageclub.io.",
-  // EN: the same words in Spanish.
-  es: "¿Quieres que Massage Club te envíe por email ofertas de vez en cuando: descuentos que los centros dan a los clientes de Massage Club y nuevos centros donde reservar? Puedes darte de baja cuando quieras con el enlace de cualquier email de ofertas o escribiendo a support@massageclub.io.",
+  // EN: "Would you like Massage Club to send you offers by email now and then:
+  // discounts that studios offer Massage Club customers, and new studios where
+  // you can book? You can unsubscribe any time with the link in any offer
+  // email, or by writing to support@massageclub.io."
+  es: "¿Quieres que Massage Club te envíe ofertas por email de vez en cuando: descuentos que los centros ofrecen a los clientes de Massage Club y nuevos centros donde reservar? Puedes darte de baja cuando quieras con el enlace de cualquier email de ofertas o escribiendo a support@massageclub.io.",
 };
 export function permissionLang(wording: string): "en" | "es" | null {
   const w = wording.trim();
@@ -409,62 +418,327 @@ export function firstName(v: unknown): string {
 const escH = (s: string) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // The email itself (the same for all four; only the name, studio and month
-// differ). Jordan approves the final text before the first send.
+// differ, and #67 goes in Spanish). Jordan approves the final text before the
+// first send. Design "3. Postcard" (Jordan, 4 Dec 2026 pop-up): a postcard
+// with a To and From side, a Massage Club stamp, two equal stamp-edged
+// buttons. The English is the text Jordan was shown on 1 Dec, word for word.
+// The Spanish says "tú", as the bot's Spanish customer copy does.
 export const PERMISSION_EMAIL_COPY = {
   en: {
     subject: "One quick question from Massage Club",
+    // The inbox snippet, hidden at the top of the HTML part.
+    preheader: "Would you like occasional offers by email? Just answer yes or no.",
+    to: "To",
+    from: "From",
+    fromLine: "Massage Club, Madrid",
+    // The postmark reads ONE QUESTION.
+    stamp: "stamp.png",
+    stampAlt: "A Massage Club stamp from Madrid",
     hi: (n: string) => (n ? `Hi ${n},` : "Hi,"),
     // "You booked ... through us", not "your massage at": true for all four
     // even where the studio confirmed without a word from the customer (#110).
     who: (studio: string, month: string) => `This is Massage Club, the Madrid massage booking service. You booked a massage at ${studio} through us in ${month}.`,
-    ask: "Would you like us to email you occasional offers? These would be deals that studios give Massage Club customers, and new studios you can book.",
+    question: "Would you like us to email you occasional offers?",
+    detail: "These would be deals that studios give Massage Club customers, and new studios you can book.",
     yes: "Yes, send me offers",
     no: "No thanks",
     // Not "we will not ask again": the Kelly rule asks at every booking, so a
     // customer who books again is asked again there. Only this email never repeats.
     nothing: "If you say no, or just ignore this email, nothing changes and we will not email you about this again.",
     stop: "If you say yes, you can stop any time: every offer email has an unsubscribe link, or you can write to support@massageclub.io.",
-    privacy: "How we use your details:",
+    privacy: "How we use your details",
     thanks: "Thanks,",
-    preheader: "Would you like occasional offers by email? Just answer yes or no.",
+    footer: "Kinsol LLC, trading as Massage Club, 1500 N Grant St, Ste N, Denver, CO 80203, United States",
   },
   es: {
+    // EN: "One quick question from Massage Club"
     subject: "Una pregunta rápida de Massage Club",
+    // EN: "Would you like to get offers by email now and then? You only have to answer yes or no."
+    preheader: "¿Quieres recibir ofertas por email de vez en cuando? Solo tienes que responder sí o no.",
+    to: "Para",
+    from: "De",
+    fromLine: "Massage Club, Madrid",
+    // The postmark reads UNA PREGUNTA (EN: ONE QUESTION).
+    stamp: "stamp-es.png",
+    // EN: "Massage Club stamp, Madrid" ("un sello ... desde Madrid" read as a
+    // stamp sent from Madrid; this is shown in place of the image when images are off)
+    stampAlt: "Sello de Massage Club, Madrid",
     hi: (n: string) => (n ? `Hola, ${n}:` : "Hola:"),
-    // EN: "This is Massage Club, the Madrid massage booking service. In <month> you booked a massage at <studio> through us."
-    who: (studio: string, month: string) => `Te escribimos de Massage Club, el servicio de reservas de masajes en Madrid. En ${month} reservaste con nosotros un masaje en ${studio}.`,
-    ask: "¿Quieres que te enviemos por email ofertas de vez en cuando? Serían descuentos que los centros dan a los clientes de Massage Club y nuevos centros donde puedes reservar.",
+    // EN: "We are writing from Massage Club, the Madrid massage booking service. In <month> you booked a massage at <studio> through us."
+    // "desde", not "de": "te escribimos de X" can also read "we are writing to you about X".
+    who: (studio: string, month: string) => `Te escribimos desde Massage Club, el servicio de reservas de masajes en Madrid. En ${month} reservaste con nosotros un masaje en ${studio}.`,
+    // EN: "Would you like us to send you offers by email now and then?"
+    question: "¿Quieres que te enviemos ofertas por email de vez en cuando?",
+    // EN: "These would be discounts that studios offer Massage Club customers, and new studios where you can book."
+    detail: "Serían descuentos que los centros ofrecen a los clientes de Massage Club y nuevos centros donde puedes reservar.",
+    // EN: "Yes, I want offers" / "No, thanks" (CLAUDE.md, the Kelly rule)
     yes: "Sí, quiero ofertas",
     no: "No, gracias",
-    // EN: "If you say no, or just ignore this email, nothing changes and we will not write to you about this again."
-    nothing: "Si dices que no, o si ignoras este email, no cambia nada y no te volveremos a escribir sobre esto.",
-    stop: "Si dices que sí, puedes darte de baja cuando quieras: cada email de ofertas lleva un enlace para darte de baja, o puedes escribirnos a support@massageclub.io.",
-    privacy: "Cómo usamos tus datos:",
+    // EN: "If you say no, or simply pay no attention to this email, nothing changes and we will not write to you about this again."
+    nothing: "Si dices que no, o simplemente no haces caso a este email, no cambia nada y no te volveremos a escribir sobre esto.",
+    // EN: "If you say yes, you can unsubscribe whenever you like: every offer email has a link to do it, or you can write to us at support@massageclub.io."
+    stop: "Si dices que sí, puedes darte de baja cuando quieras: todos los emails de ofertas llevan un enlace para hacerlo, o puedes escribirnos a support@massageclub.io.",
+    // EN: "How we use your details"
+    privacy: "Cómo usamos tus datos",
+    // EN: "Thanks,"
     thanks: "Gracias,",
-    // EN: "Would you like occasional offers by email? Just answer yes or no."
-    preheader: "¿Quieres recibir ofertas por email de vez en cuando? Solo responde sí o no.",
+    // EN: "Kinsol LLC, trading as Massage Club, ..., United States". "con el
+    // nombre comercial" is the phrase the live Spanish privacy page uses
+    // (src/pages/Privacy.tsx), so the controller is named the same way in both.
+    footer: "Kinsol LLC, que opera con el nombre comercial Massage Club, 1500 N Grant St, Ste N, Denver, CO 80203, Estados Unidos",
   },
 } as const;
-const LOGO_URL = "https://jglftdstrowwckwqmpue.supabase.co/storage/v1/object/public/branding/mc-avatar-cream.png";
+// The postcard's images, served by the website from public/email/permission-postcard
+// (so they live on book.massageclub.io, like every link in the email). The
+// email reads fine with images off: every image has alt text or is decoration.
+export const POSTCARD_IMG = "https://book.massageclub.io/email/permission-postcard/";
+// Ties the last word to the one before it, so it never sits alone on a line,
+// unless the two words together are longer than `max` letters: then they could
+// not wrap, and in a mail app that drops the head styles on a 320px phone the
+// 29px headline's "occasional offers?" pushed the card 13px wider than the
+// screen (4 Dec review). "en cuando?" (10) stays tied.
+const tie = (s: string, max = 1000) => s.replace(/(\S+) (\S+)$/, (all, a: string, b: string) => (a.length + 1 + b.length <= max ? `${a}&nbsp;${b}` : all));
 export function permissionEmail(v: { firstName: string; studio: string; month: number; yesUrl: string; noUrl: string; lang?: "en" | "es" }): { subject: string; text: string; html: string } {
   const L = v.lang === "es" ? "es" : "en";
   const c = PERMISSION_EMAIL_COPY[L];
   const month = MONTHS[L][v.month];
   const who = c.who(v.studio, month);
   const text = [
-    c.hi(v.firstName), "", who, "", c.ask, "",
+    c.hi(v.firstName), "", who, "", `${c.question} ${c.detail}`, "",
     `${c.yes}: ${v.yesUrl}`, `${c.no}: ${v.noUrl}`, "",
     c.nothing, "", c.stop, "",
-    `${c.privacy} ${PRIVACY_PAGE}`, "",
+    `${c.privacy}: ${PRIVACY_PAGE}`, "",
     c.thanks, "Massage Club",
   ].join("\n");
-  // Wa-bot's customer email frame (colours, logo, footer). The two buttons
-  // are the same size, colour and weight: neither is the "main" one.
-  const ink = "#262019", muted = "#8A7F73", clay = "#B85C38", page = "#F1EBE2", line = "#F0E9E0", dash = "#E4D9CB";
-  const sans = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  const p = (s: string, extra = "") => `<p style="margin:0 0 14px;color:${ink};font-size:15px;line-height:1.6;${extra}">${escH(s)}</p>`;
-  const btn = (href: string, label: string) => `<a href="${escH(href)}" style="display:block;background:#FFFFFF;border:2px solid ${clay};border-radius:999px;color:${ink};font-size:15px;font-weight:700;line-height:1.2;padding:13px 6px;text-align:center;text-decoration:none;">${escH(label)}</a>`;
-  const html = `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escH(c.preheader)}</div><table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color:${page};padding:36px 14px;font-family:${sans};"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width:460px;background:#fff;border-radius:20px;border:1px solid ${line};overflow:hidden;"><tr><td style="padding:26px 34px 0;text-align:center;"><img src="${LOGO_URL}" alt="" width="34" height="34" style="border-radius:50%;display:inline-block;"><p style="margin:9px 0 0;color:${ink};font-size:12px;font-weight:700;letter-spacing:3px;">MASSAGE&nbsp;CLUB</p></td></tr><tr><td style="padding:24px 34px 4px;">${p(c.hi(v.firstName))}${p(who)}${p(c.ask, "font-weight:600;")}</td></tr><tr><td style="padding:4px 28px 18px;"><table width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr><td width="50%" style="padding:0 6px;">${btn(v.yesUrl, c.yes)}</td><td width="50%" style="padding:0 6px;">${btn(v.noUrl, c.no)}</td></tr></table></td></tr><tr><td style="padding:0 34px 6px;"><p style="margin:0 0 10px;color:${muted};font-size:13.5px;line-height:1.6;">${escH(c.nothing)}</p><p style="margin:0 0 10px;color:${muted};font-size:13.5px;line-height:1.6;">${escH(c.stop)}</p><p style="margin:0 0 14px;color:${muted};font-size:13.5px;line-height:1.6;">${escH(c.privacy)} <a href="${PRIVACY_PAGE}" style="color:${clay};">book.massageclub.io/privacy</a></p>${p(c.thanks, "margin-bottom:0;")}${p("Massage Club", "font-weight:700;")}</td></tr><tr><td style="padding:4px 34px 26px;"><div style="border-top:2px dashed ${dash};margin-bottom:12px;"></div><p style="margin:0;color:#B8AC9E;font-size:11.5px;text-align:center;">Massage Club · Madrid · book.massageclub.io</p></td></tr></table></td></tr></table>`;
+  // Every value is escaped where it is inserted. The two answers are the same
+  // stamp-edged button (same size, colour and weight): neither is the "main" one.
+  const e = escH;
+  const toName = e(v.firstName) || "&nbsp;";
+  // The studio's name stays on one line ("The Nook", "Calma Madrid Spa"), when
+  // it is short enough to fit a phone's line; the sentence is escaped whole.
+  const studioHtml = v.studio.length <= 24 ? e(v.studio).replace(/ /g, "&nbsp;") : e(v.studio);
+  const whoHtml = tie(e(c.who("\u0001", month)).replace("\u0001", () => studioHtml));
+  const stopHtml = e(c.stop).split("support@massageclub.io").join('<a class="terra" href="mailto:support@massageclub.io" style="color:#A8502C;text-decoration:underline;">support@massageclub.io</a>');
+  const html = `<!DOCTYPE html>
+<html lang="${L}" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>${e(c.subject)}</title>
+<!--[if mso]>
+<noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
+<style>td,th,a,p,span{font-family:Georgia,'Times New Roman',serif !important;}</style>
+<![endif]-->
+<style>
+:root{color-scheme:light dark;supported-color-schemes:light dark;}
+body{margin:0;padding:0;width:100% !important;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;}
+table{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;}
+img{border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;}
+a{text-decoration:none;}
+a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !important;}
+u + .body a{color:inherit;text-decoration:none;}
+@media only screen and (max-width:480px){
+.outer{padding:16px 10px 28px 10px !important;}
+.card-pad{padding:22px 20px 26px 20px !important;}
+.addr{width:46% !important;}
+.stampcell{width:54% !important;}
+.stampcell img{width:100% !important;max-width:176px !important;height:auto !important;}
+.q{font-size:25px !important;line-height:32px !important;}
+.btn-col{max-width:100% !important;}
+.btn-pad{padding:0 0 12px 0 !important;}
+.wm img{width:170px !important;height:auto !important;}
+}
+</style>
+<style>
+@media (prefers-color-scheme:dark){
+.bg-page{background-color:#14100D !important;}
+.bg-card{background-color:#201A16 !important;border-color:#3A302A !important;}
+.ink{color:#F2EBE3 !important;}
+.ink2{color:#D3C8BC !important;}
+.mute{color:#A99D91 !important;}
+.terra{color:#E8A07D !important;}
+.rule{border-color:#3A302A !important;}
+.perf{background-color:#2A231E !important;border-color:#6E6156 !important;}
+.frame{border-color:#F2EBE3 !important;}
+.btn-a{color:#F2EBE3 !important;}
+.wm-light{display:none !important;}
+.wm-dark{display:block !important;max-height:none !important;overflow:visible !important;}
+}
+</style>
+<style>
+[data-ogsc] .ink{color:#F2EBE3 !important;}
+[data-ogsc] .ink2{color:#D3C8BC !important;}
+[data-ogsc] .mute{color:#A99D91 !important;}
+[data-ogsc] .terra{color:#E8A07D !important;}
+[data-ogsc] .btn-a{color:#F2EBE3 !important;}
+[data-ogsc] .frame{border-color:#F2EBE3 !important;}
+[data-ogsb] .bg-page{background-color:#14100D !important;}
+[data-ogsb] .bg-card{background-color:#201A16 !important;}
+[data-ogsb] .perf{background-color:#2A231E !important;}
+</style>
+</head>
+<body class="body bg-page" style="margin:0;padding:0;background-color:#F1EAE0;">
+<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${e(c.preheader)}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" class="bg-page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F1EAE0" style="background-color:#F1EAE0;">
+<tr>
+<td class="outer" align="center" style="padding:28px 16px 36px 16px;">
+<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;">
+
+<!-- wordmark -->
+<tr>
+<td class="wm" align="center" style="padding:6px 0 22px 0;">
+<img class="wm-light" src="${POSTCARD_IMG}wordmark-terracotta.png" width="200" height="17" alt="Massage Club" style="display:block;width:200px;height:auto;margin:0 auto;font-family:Georgia,'Times New Roman',serif;font-size:15px;letter-spacing:3px;color:#A8502C;">
+<!--[if !mso]><!--><div class="wm-dark" style="display:none;max-height:0;overflow:hidden;mso-hide:all;"><img src="${POSTCARD_IMG}wordmark-cream.png" width="200" height="17" alt="Massage Club" style="display:block;width:200px;height:auto;margin:0 auto;font-family:Georgia,'Times New Roman',serif;font-size:15px;letter-spacing:3px;color:#F3ECE4;"></div><!--<![endif]-->
+</td>
+</tr>
+
+<!-- the postcard -->
+<tr>
+<td class="bg-card" bgcolor="#FCF7EF" style="background-color:#FCF7EF;border:1px solid #E3D8CA;border-radius:6px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td style="padding:0;line-height:6px;font-size:6px;border-radius:6px 6px 0 0;"><!--[if mso]><img src="${POSTCARD_IMG}airmail.png" width="598" height="6" alt="" style="display:block;"><![endif]--><!--[if !mso]><!--><img src="${POSTCARD_IMG}airmail.png" height="6" alt="" style="display:block;width:100%;height:6px;border-radius:6px 6px 0 0;"><!--<![endif]--></td>
+</tr>
+<tr>
+<td class="card-pad" style="padding:28px 34px 34px 34px;">
+
+<!-- address side: to / from, and the stamp -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td class="addr" valign="bottom" width="52%" style="width:52%;padding:0 10px 4px 0;">
+<p class="mute" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:10px;line-height:14px;letter-spacing:2px;text-transform:uppercase;color:#6E655D;">${e(c.to)}</p>
+<p class="ink rule" style="margin:2px 0 0 0;padding:0 0 7px 0;border-bottom:1px solid #DCCFBF;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:21px;line-height:26px;color:#2B2B2B;">${toName}</p>
+<p class="mute" style="margin:14px 0 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:10px;line-height:14px;letter-spacing:2px;text-transform:uppercase;color:#6E655D;">${e(c.from)}</p>
+<p class="ink rule" style="margin:2px 0 0 0;padding:0 0 7px 0;border-bottom:1px solid #DCCFBF;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:17px;line-height:22px;color:#2B2B2B;">${e(c.fromLine)}</p>
+</td>
+<td class="stampcell" valign="top" align="right" width="48%" style="width:48%;padding:0;">
+<img src="${POSTCARD_IMG}${c.stamp}" width="200" height="120" alt="${e(c.stampAlt)}" style="display:block;width:200px;max-width:100%;height:auto;margin:0 0 0 auto;font-family:Georgia,'Times New Roman',serif;font-size:12px;color:#8A8177;">
+</td>
+</tr>
+</table>
+
+<!-- message -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td style="padding:26px 0 0 0;">
+<p class="ink" style="margin:0;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:20px;line-height:28px;color:#2B2B2B;">${e(c.hi(v.firstName))}</p>
+<p class="ink2" style="margin:10px 0 0 0;font-family:Georgia,'Times New Roman',serif;font-size:16px;line-height:26px;color:#4F4740;">${whoHtml}</p>
+</td>
+</tr>
+
+<!-- the question -->
+<tr>
+<td align="center" style="padding:26px 0 0 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td class="rule" style="border-top:1px solid #DCCFBF;font-size:0;line-height:0;height:1px;">&nbsp;</td></tr>
+<tr>
+<td align="center" style="padding:26px 4px 0 4px;">
+<h1 class="ink q" style="margin:0;font-family:Georgia,'Times New Roman',serif;font-weight:400;font-size:29px;line-height:37px;letter-spacing:-0.2px;color:#2B2B2B;text-align:center;">${tie(e(c.question), 12)}</h1>
+<p class="ink2" style="margin:12px 0 0 0;font-family:Georgia,'Times New Roman',serif;font-size:16px;line-height:25px;color:#4F4740;text-align:center;">${e(c.detail)}</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+
+<!-- two equal answers: fluid hybrid columns, side by side when there is room
+     for both (530px), stacked otherwise, with or without media query support -->
+<tr>
+<td align="center" style="padding:24px 0 0 0;font-size:0;line-height:0;">
+<!--[if mso]><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td width="50%" valign="top"><![endif]-->
+<div class="btn-col" style="display:inline-block;width:100%;max-width:265px;vertical-align:top;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td class="btn-pad" style="padding:0 6px 12px 6px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td class="perf" align="center" bgcolor="#FFFFFF" style="background-color:#FFFFFF;border:2px dotted #BCAE9F;padding:4px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td class="frame" align="center" style="border:1px solid #2B2B2B;mso-padding-alt:15px 8px;">
+<a class="btn-a" href="${e(v.yesUrl)}" target="_blank" style="display:block;padding:15px 8px;font-family:Georgia,'Times New Roman',serif;font-size:17px;line-height:22px;font-weight:700;color:#2B2B2B;text-decoration:none;text-align:center;">${e(c.yes)}</a>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</div>
+<!--[if mso]></td><td width="50%" valign="top"><![endif]-->
+<div class="btn-col" style="display:inline-block;width:100%;max-width:265px;vertical-align:top;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td class="btn-pad" style="padding:0 6px 12px 6px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td class="perf" align="center" bgcolor="#FFFFFF" style="background-color:#FFFFFF;border:2px dotted #BCAE9F;padding:4px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td class="frame" align="center" style="border:1px solid #2B2B2B;mso-padding-alt:15px 8px;">
+<a class="btn-a" href="${e(v.noUrl)}" target="_blank" style="display:block;padding:15px 8px;font-family:Georgia,'Times New Roman',serif;font-size:17px;line-height:22px;font-weight:700;color:#2B2B2B;text-decoration:none;text-align:center;">${e(c.no)}</a>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</div>
+<!--[if mso]></td></tr></table><![endif]-->
+</td>
+</tr>
+
+<tr>
+<td align="center" style="padding:4px 6px 0 6px;">
+<p class="ink2" style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:15px;line-height:23px;color:#4F4740;text-align:center;">${tie(e(c.nothing))}</p>
+</td>
+</tr>
+
+<!-- small print and sign-off -->
+<tr>
+<td style="padding:28px 0 0 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td class="rule" style="border-top:1px solid #DCCFBF;font-size:0;line-height:0;height:1px;">&nbsp;</td></tr>
+</table>
+<p class="ink2" style="margin:20px 0 0 0;font-family:Georgia,'Times New Roman',serif;font-size:15px;line-height:24px;color:#4F4740;">${stopHtml}</p>
+<p class="ink" style="margin:22px 0 0 0;font-family:Georgia,'Times New Roman',serif;font-size:16px;line-height:24px;color:#2B2B2B;">${e(c.thanks)}</p>
+<p class="terra" style="margin:2px 0 0 0;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:22px;line-height:30px;color:#A8502C;">Massage Club</p>
+</td>
+</tr>
+</table>
+
+</td>
+</tr>
+</table>
+</td>
+</tr>
+
+<!-- footer -->
+<tr>
+<td align="center" style="padding:22px 12px 0 12px;">
+<p class="mute" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:19px;color:#6E655D;text-align:center;"><a class="mute" href="https://book.massageclub.io/privacy" target="_blank" style="color:#6E655D;text-decoration:underline;">${e(c.privacy)}</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a class="mute" href="mailto:support@massageclub.io" style="color:#6E655D;text-decoration:underline;">support@massageclub.io</a></p>
+<p class="mute" style="margin:6px 0 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:19px;color:#6E655D;text-align:center;">${e(c.footer)}</p>
+</td>
+</tr>
+
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td>
+</tr>
+</table>
+</body>
+</html>`;
   return { subject: c.subject, text, html };
 }
 
@@ -774,9 +1048,9 @@ async function permissionChoice(body: Record<string, unknown>, req: Request, h: 
 // Who the permission email for one of the four requests goes to, read from
 // the request (and the booking that holds the email, when the request has
 // none). Every doubt refuses: nothing is guessed.
-type PermPerson = { email: string; phone: string | null; firstName: string; studio: string; month: number; bookingRef: string | null; test: boolean };
+type PermPerson = { email: string; phone: string | null; firstName: string; studio: string; studioStored: string; month: number; bookingRef: string | null; test: boolean };
 async function permissionPerson(rid: number): Promise<PermPerson | { error: string; status: number; detail?: string }> {
-  const rq = await readRows(`whatsapp_requests?id=eq.${rid}&select=id,first_name,contact_email,client_phone,studio_name,confirmed_start,day1,market&limit=1`);
+  const rq = await readRows(`whatsapp_requests?id=eq.${rid}&select=id,first_name,contact_email,client_phone,studio_name,partner_id,confirmed_start,day1,market&limit=1`);
   if (!rq) return { error: "unread", status: 503, detail: "whatsapp_requests could not be read" };
   const r = rq[0];
   if (!r) return { error: "no_request", status: 404 };
@@ -784,7 +1058,7 @@ async function permissionPerson(rid: number): Promise<PermPerson | { error: stri
   const bid = PERMISSION_REQUESTS[rid];
   let b: Record<string, unknown> | null = null;
   if (bid !== null) {
-    const br = await readRows(`bookings?id=eq.${bid}&select=id,booking_ref,client_email,client_name,client_phone,spa_name,booking_date,is_test&limit=1`);
+    const br = await readRows(`bookings?id=eq.${bid}&select=id,booking_ref,client_email,client_name,client_phone,spa_name,partner_id,booking_date,is_test&limit=1`);
     if (!br) return { error: "unread", status: 503, detail: "bookings could not be read" };
     b = br[0] || null;
     if (!b) return { error: "no_booking", status: 404 };
@@ -796,13 +1070,25 @@ async function permissionPerson(rid: number): Promise<PermPerson | { error: stri
   if (clean.some((x) => !x)) return { error: "email_malformed", status: 422, detail: "an email on the request or booking is not sendable (a stray dot?); fix the row first" };
   if (new Set(clean).size > 1) return { error: "two_emails", status: 409, detail: "the request and the booking hold different emails; Jordan picks one" };
   const email = clean[0] as string;
-  const studio = studioLabel(r.studio_name || b?.spa_name);
+  // The studio's name as stored in partners.business_name now (it may have
+  // been corrected since the booking), else the name on the request or
+  // booking. The email shows the part before " - ", the brand the customer
+  // knows: "The Nook - Zurbarán (Chamberí)" reads "The Nook".
+  const pid = String(r.partner_id || b?.partner_id || "");
+  let stored = "";
+  if (/^[0-9a-f-]{36}$/i.test(pid)) {
+    const pr = await readRows(`partners?id=eq.${pid}&select=business_name&limit=1`);
+    if (!pr) return { error: "unread", status: 503, detail: "partners could not be read" };
+    stored = String(pr[0]?.business_name || "").trim();
+  }
+  if (!stored) stored = String(r.studio_name || b?.spa_name || "").trim();
+  const studio = studioLabel(stored);
   if (!studio) return { error: "no_studio", status: 422 };
   const month = madridMonth(r.confirmed_start) ?? madridMonth(b?.booking_date);
   if (month === null) return { error: "no_date", status: 422 };
   const phone = normPhone(r.client_phone || b?.client_phone);
   const name = String(r.first_name || b?.client_name || "");
-  return { email, phone, firstName: firstName(name), studio, month, bookingRef: b?.booking_ref ? String(b.booking_ref) : null, test: isTestContact({ email, phone, name }) };
+  return { email, phone, firstName: firstName(name), studio, studioStored: stored, month, bookingRef: b?.booking_ref ? String(b.booking_ref) : null, test: isTestContact({ email, phone, name }) };
 }
 
 // Every address of theirs we know of: the request's email and phone, every
@@ -848,7 +1134,10 @@ async function permissionSend(body: Record<string, unknown>, req: Request, h: Re
   if (!mode) return out({ ok: false, error: "mode" }, 400, h);
   const rid = Number(body.request_id);
   if (!Number.isSafeInteger(rid) || !Object.hasOwn(PERMISSION_REQUESTS, String(rid))) return out({ ok: false, error: "not_one_of_the_four" }, 400, h);
-  const lang: "en" | "es" = body.lang === "es" ? "es" : "en";
+  const lang = PERMISSION_LANG[rid];
+  if (body.lang !== undefined && body.lang !== lang) {
+    return out({ ok: false, request_id: rid, error: "lang_decided", detail: `request #${rid} goes in ${lang === "es" ? "Spanish" : "English"} (Jordan, 4 Dec); leave lang out` }, 400, h);
+  }
   if (!SIGN_KEY) return out({ ok: false, error: "no_sign_key" }, 500, h);
   const who = await permissionPerson(rid);
   if ("error" in who) return out({ ok: false, request_id: rid, error: who.error, ...(who.detail ? { detail: who.detail } : {}) }, who.status, h);
@@ -874,11 +1163,11 @@ async function permissionSend(body: Record<string, unknown>, req: Request, h: Re
   const token = await sealPermission({ email: preview ? FOUNDER_TO[0] : who.email, requestId: rid, bookingRef: who.bookingRef, preview }, SIGN_KEY);
   const links = permissionLinks(token, lang);
   const mail = permissionEmail({ firstName: who.firstName, studio: who.studio, month: who.month, yesUrl: links.yes, noUrl: links.no, lang });
-  const facts = { request_id: rid, to: maskEmail(who.email), first_name: who.firstName, studio: who.studio, month: MONTHS[lang][who.month], lang, addresses_checked: { emails: all.emails.length, phones: all.phones.length } };
+  const facts = { request_id: rid, to: maskEmail(who.email), first_name: who.firstName, studio: who.studio, studio_stored: who.studioStored, month: MONTHS[lang][who.month], lang, subject: mail.subject, addresses_checked: { emails: all.emails.length, phones: all.phones.length } };
   if (mode === "dry_run") {
     const mask = (s: string) => s.split(token).join("<token>");
     const opened = await openPermission(token, SIGN_KEY);
-    return out({ ok: true, mode, ...facts, already_sent: alreadySent, link_opens: !!opened && opened.e === who.email && opened.r === rid, subject: mail.subject, text: mask(mail.text), html: mask(mail.html) }, 200, h);
+    return out({ ok: true, mode, ...facts, already_sent: alreadySent, link_opens: !!opened && opened.e === who.email && opened.r === rid, text: mask(mail.text), html: mask(mail.html) }, 200, h);
   }
   if (preview) {
     const sent = await resendEmail({ to: FOUNDER_TO, subject: `[Preview] ${mail.subject}`, text: mail.text, html: mail.html });

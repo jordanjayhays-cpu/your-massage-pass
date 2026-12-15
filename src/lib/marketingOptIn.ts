@@ -90,6 +90,13 @@ export const CONSENT_COPY = {
 export const PERMISSION_COPY = {
   en: {
     title: "Offers from Massage Club",
+    // The small label above the title on the postcard (design "3. Postcard", Jordan, 4 Dec).
+    card: "Reply card",
+    // The postmark reads ONE QUESTION.
+    stamp: "/email/permission-postcard/stamp.png",
+    stampAlt: "A Massage Club stamp from Madrid",
+    // The postmark round the tick once an answer is saved.
+    savedMark: "MASSAGE CLUB · MADRID · SAVED · ",
     lead: "You booked a massage through Massage Club. One question, and your answer is saved only when you tap Save.",
     notice:
       "Would you like Massage Club to email you occasional offers: deals that studios give Massage Club customers, and new studios you can book? You can stop any time with the unsubscribe link in any offer email, or by writing to support@massageclub.io.",
@@ -112,9 +119,21 @@ export const PERMISSION_COPY = {
   },
   es: {
     title: "Ofertas de Massage Club",
-    lead: "Reservaste un masaje con Massage Club. Una pregunta, y tu respuesta solo se guarda cuando tocas Guardar.",
+    // EN: "Reply card"
+    card: "Tarjeta de respuesta",
+    // The postmark reads UNA PREGUNTA (EN: ONE QUESTION).
+    stamp: "/email/permission-postcard/stamp-es.png",
+    // EN: "Massage Club stamp, Madrid" (the same words as the email's)
+    stampAlt: "Sello de Massage Club, Madrid",
+    // EN: "MASSAGE CLUB · MADRID · SAVED · "
+    savedMark: "MASSAGE CLUB · MADRID · GUARDADO · ",
+    // EN: "You booked a massage through Massage Club. It is just one question, and your answer is not saved until you tap Save."
+    lead: "Reservaste un masaje con Massage Club. Es solo una pregunta, y tu respuesta no se guarda hasta que tocas Guardar.",
+    // EN: "Would you like Massage Club to send you offers by email now and then: discounts that studios
+    // offer Massage Club customers, and new studios where you can book? You can unsubscribe any time
+    // with the link in any offer email, or by writing to support@massageclub.io."
     notice:
-      "¿Quieres que Massage Club te envíe por email ofertas de vez en cuando: descuentos que los centros dan a los clientes de Massage Club y nuevos centros donde reservar? Puedes darte de baja cuando quieras con el enlace de cualquier email de ofertas o escribiendo a support@massageclub.io.",
+      "¿Quieres que Massage Club te envíe ofertas por email de vez en cuando: descuentos que los centros ofrecen a los clientes de Massage Club y nuevos centros donde reservar? Puedes darte de baja cuando quieras con el enlace de cualquier email de ofertas o escribiendo a support@massageclub.io.",
     yes: "Sí, quiero ofertas",
     no: "No, gracias",
     privacy: "Privacidad",
@@ -125,9 +144,11 @@ export const PERMISSION_COPY = {
     savedYes: "Guardado. Te enviaremos ofertas por email de vez en cuando. Puedes darte de baja cuando quieras con el enlace de cualquier email de ofertas o escribiendo a support@massageclub.io.",
     // EN: "Saved. We will not send you offers, and we will not write to you about this again."
     savedNo: "Guardado. No te enviaremos ofertas y no te volveremos a escribir sobre esto.",
-    preview: "Vista previa: todo está bien y no se ha guardado nada.",
+    // EN: "Preview: every check passed, and nothing was saved."
+    preview: "Vista previa: todas las comprobaciones han ido bien y no se ha guardado nada.",
     broken: "Ese enlace no ha funcionado. Responde a nuestro email, o escribe a support@massageclub.io, con tu respuesta y la anotamos.",
-    expired: "Este enlace es demasiado antiguo para decir que sí. Si quieres recibir ofertas, escribe a support@massageclub.io.",
+    // EN: "This link has expired, so it can no longer be used to say yes. If you would like offers, write to support@massageclub.io."
+    expired: "Este enlace ha caducado y ya no sirve para decir que sí. Si quieres recibir ofertas, escribe a support@massageclub.io.",
     failed: "No se ha podido guardar tu respuesta. Inténtalo de nuevo o escribe a support@massageclub.io.",
     pageTitle: "Ofertas · Massage Club",
   },

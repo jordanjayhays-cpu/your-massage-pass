@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
-import { ConsentQuestion } from "@/app/components/MarketingOptInCard";
 import { PERMISSION_COPY, savePermission, type ConsentChoice, type ConsentLang } from "@/lib/marketingOptIn";
 import { trackEvent } from "@/lib/siteVisit";
+import "./OffersPermission.css";
 
 /**
  * book.massageclub.io/offers-permission
@@ -26,6 +25,10 @@ import { trackEvent } from "@/lib/siteVisit";
  *   made for them.
  *
  * "Saved" only when the consent function answered ok.
+ *
+ * Look: design "3. Postcard" (Jordan, 4 Dec 2026 pop-up), the same postcard
+ * as the email (OffersPermission.css). Its images are this site's own files
+ * in public/email/permission-postcard, so nothing loads from another host.
  */
 
 export type PermissionLink = { p: string; c: ConsentChoice | null; lang: ConsentLang; tried: boolean };
@@ -98,54 +101,98 @@ export default function OffersPermission() {
     else setState("failed");
   };
 
-  const card = (text: string, role: "status" | "alert", tick = false) => (
-    <div role={role} className="mt-6 rounded-2xl border border-[#E5DDD3] bg-white p-5 text-left">
-      <p className="flex items-start gap-2 text-[15px] leading-relaxed text-[#3d2b1f]">
-        {tick && <Check size={18} className="mt-0.5 flex-shrink-0 text-[#B85C38]" aria-hidden="true" />}
-        <span>{text}</span>
-      </p>
-    </div>
+  // The two answers: the same stamp-edged button, the same classes whether
+  // or not one is chosen (aria-pressed shows the choice), never pre-saved.
+  const answer = (v: ConsentChoice, label: string) => {
+    const on = choice === v;
+    return (
+      <button
+        type="button"
+        className="mcpc-ans"
+        aria-pressed={on}
+        disabled={state === "saving"}
+        onClick={() => { if (state !== "saving") setChoice(on ? null : v); }}
+      >
+        <span>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="#B85C38" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {label}
+        </span>
+      </button>
+    );
+  };
+  const message = (text: string, role: "status" | "alert") => (
+    <p role={role} className="mcpc-msg">{text}</p>
   );
 
   return (
-    <div className="min-h-[100dvh] bg-[#FAF6F0] flex items-center justify-center px-4 py-10">
-      <main className="w-full max-w-md text-center">
-        <p className="text-xs font-bold uppercase tracking-[2.5px] text-[#B85C38]">Massage Club</p>
-        <h1 className="mt-3 font-display text-3xl font-bold leading-tight text-[#3D2B1F]">{c.title}</h1>
+    <div className="mcpc" lang={L}>
+      <main className="mcpc-wrap">
+        <img className="mcpc-wm" src="/email/permission-postcard/wordmark-terracotta.png" width={180} height={15} alt="Massage Club" />
+        <section className="mcpc-card" aria-labelledby="mcpc-title">
+          <div className="mcpc-airmail" aria-hidden="true" />
+          <div className="mcpc-pad">
+            <div className="mcpc-head">
+              <div className="mcpc-addr">
+                <p className="mcpc-lbl">{c.card}</p>
+                <h1 id="mcpc-title">{c.title}</h1>
+              </div>
+              <img className="mcpc-stamp" src={c.stamp} width={200} height={120} alt={c.stampAlt} />
+            </div>
 
-        {state === "done" ? (
-          card(saved === "yes" ? c.savedYes : c.savedNo, "status", true)
-        ) : state === "preview" ? (
-          card(c.preview, "status", true)
-        ) : state === "broken" ? (
-          card(c.broken, "alert")
-        ) : state === "expired" ? (
-          card(c.expired, "alert")
-        ) : (
-          <>
-            <p className="mt-3 text-[15px] leading-relaxed text-[#5C5349]">{c.lead}</p>
-            <ConsentQuestion
-              className="mt-6"
-              lang={L}
-              copy={c}
-              value={choice}
-              onChange={(v) => { if (state !== "saving") setChoice(v); }}
-              disabled={state === "saving"}
-            />
-            <p className="mt-3 text-sm text-[#8A7460]" aria-live="polite">{choice ? c.picked : c.pick}</p>
-            <button
-              type="button"
-              onClick={() => void save()}
-              disabled={!choice || state === "saving"}
-              className="mt-4 w-full min-h-[52px] rounded-full bg-[#3D2B1F] px-6 text-base font-semibold text-white disabled:opacity-40"
-            >
-              {state === "saving" ? c.saving : c.save}
-            </button>
-            {state === "failed" && <p role="alert" className="mt-3 text-sm text-[#B03A2E]">{c.failed}</p>}
-          </>
-        )}
+            {state === "done" ? (
+              <div className="mcpc-done" role="status">
+                <svg viewBox="0 0 132 132" aria-hidden="true">
+                  <defs>
+                    <path id="mcpc-ring" d="M66,66 m-48,0 a48,48 0 1,1 96,0 a48,48 0 1,1 -96,0" />
+                  </defs>
+                  <circle cx="66" cy="66" r="60" fill="none" stroke="#B85C38" strokeWidth="2.2" />
+                  <circle cx="66" cy="66" r="38" fill="none" stroke="#B85C38" strokeWidth="1.2" />
+                  <text fontFamily="Georgia,serif" fontSize="11" fontWeight="700" fill="#B85C38">
+                    <textPath href="#mcpc-ring" xlinkHref="#mcpc-ring" startOffset="0" textLength={296} lengthAdjust="spacing">{c.savedMark}</textPath>
+                  </text>
+                  <path d="M50 64.5l10.5 10.5L83 52.5" fill="none" stroke="#B85C38" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <p>{saved === "yes" ? c.savedYes : c.savedNo}</p>
+              </div>
+            ) : state === "preview" ? (
+              message(c.preview, "status")
+            ) : state === "broken" ? (
+              message(c.broken, "alert")
+            ) : state === "expired" ? (
+              message(c.expired, "alert")
+            ) : (
+              <>
+                <p className="mcpc-lead">{c.lead}</p>
+                <div role="group" aria-labelledby="mcpc-notice">
+                  <p className="mcpc-notice" id="mcpc-notice">
+                    {c.notice}{" "}
+                    <a href="/privacy" target="_blank" rel="noopener noreferrer">{c.privacy}</a>
+                  </p>
+                  <div className="mcpc-answers">
+                    {answer("yes", c.yes)}
+                    {answer("no", c.no)}
+                  </div>
+                </div>
+                <p className="mcpc-hint" aria-live="polite">{choice ? c.picked : c.pick}</p>
+                <button
+                  type="button"
+                  className="mcpc-save"
+                  onClick={() => void save()}
+                  disabled={!choice || state === "saving"}
+                >
+                  {state === "saving" ? c.saving : c.save}
+                </button>
+                {state === "failed" && <p role="alert" className="mcpc-err">{c.failed}</p>}
+              </>
+            )}
 
-        <a href="/privacy" className="mt-8 inline-block text-sm text-[#8A7460] underline underline-offset-4">{c.privacy}</a>
+            <p className="mcpc-foot">
+              <a href="/privacy" target="_blank" rel="noopener noreferrer">{c.privacy}</a>
+            </p>
+          </div>
+        </section>
       </main>
     </div>
   );

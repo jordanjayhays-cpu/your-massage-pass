@@ -44,7 +44,7 @@ const DASH_RE = /[‒-―−]/;
 // ---------------------------------------------------------------------------
 const DB = {};
 function resetDb() {
-  Object.assign(DB, { whatsapp_requests: [], bookings: [], marketing_optins: [], marketing_status: [], permission_email_sends: [], app_secrets: [{ key: "CRON_KEY", value: "cron-key-not-a-secret" }] });
+  Object.assign(DB, { whatsapp_requests: [], bookings: [], partners: [], marketing_optins: [], marketing_status: [], permission_email_sends: [], app_secrets: [{ key: "CRON_KEY", value: "cron-key-not-a-secret" }] });
 }
 resetDb();
 function cond(r, k, raw) {
@@ -308,9 +308,36 @@ function seed() {
   check(G, "dry run: the token is masked, the address is not in the output", [/<token>/.test(d.json?.text || ""), /y[a-p]{60}/.test(JSON.stringify(d.json)), JSON.stringify(d.json).includes("cliente.ciento@")], [true, false, false]);
   check(G, "dry run: the email speaks to them", [d.json?.text.startsWith("Hi Otro,"), d.json?.text.includes("You booked a massage at Centro Tres through us in October.")], [true, true]);
   const d67 = await send({ request_id: 67 });
-  check(G, "#67: the email comes from the booking the request names", [d67.status, d67.json?.to, d67.json?.studio, d67.json?.month], [200, "p***@correo.invalid", "Centro Dos", "September"]);
+  check(G, "#67: the email comes from the booking the request names", [d67.status, d67.json?.to, d67.json?.studio, d67.json?.month], [200, "p***@correo.invalid", "Centro Dos", "septiembre"]);
   const d126 = await send({ request_id: 126 });
   check(G, "#126: request and booking hold the same email (case aside): fine", [d126.status, d126.json?.first_name, d126.json?.month], [200, "Nombre", "November"]);
+
+  // The language is Jordan's decision per request (4 Dec): #67 in Spanish,
+  // the other three in English, whatever the caller passes.
+  check(G, "the four languages", C.PERMISSION_LANG, { 50: "en", 67: "es", 110: "en", 126: "en" });
+  check(G, "#67 goes in Spanish without being asked", [d67.json?.lang, d67.json?.subject, d67.json?.text.startsWith("Hola, Persona:"), d67.json?.text.includes("En septiembre reservaste con nosotros un masaje en Centro Dos.")], ["es", "Una pregunta rápida de Massage Club", true, true]);
+  check(G, "...and its links open the Spanish page", (d67.json?.text.match(/https:\/\/book\.massageclub\.io\/offers-permission#\S+/g) || []).map((u) => fragOf(u).get("lang")), ["es", "es"]);
+  check(G, "#126 goes in English", [d126.json?.lang, d126.json?.subject], ["en", "One quick question from Massage Club"]);
+  const l67 = await send({ request_id: 67, lang: "en" });
+  check(G, "#67 asked for in English: refused, nothing sent", [l67.status, l67.json?.error, mails().length], [400, "lang_decided", 0]);
+  const l50 = await send({ request_id: 50, mode: "send", lang: "es" });
+  check(G, "#50 asked for in Spanish: refused, nothing claimed or sent", [l50.status, l50.json?.error, inserts("permission_email_sends").length, mails().length], [400, "lang_decided", 0, 0]);
+  check(G, "#67 with lang es (the same as decided): fine", (await send({ request_id: 67, lang: "es" })).status, 200);
+
+  // The studio's name is read from partners.business_name at send time; the
+  // email shows the part before " - " (no spaced hyphen in the copy).
+  const PID = "11111111-2222-3333-4444-555555555555";
+  DB.whatsapp_requests.find((r) => r.id === 110).partner_id = PID;
+  DB.partners.push({ id: PID, business_name: "Centro Tres Nuevo - Barrio (Zona)" });
+  const dp = await send({ request_id: 110 });
+  check(G, "partners.business_name wins over the name on the request", [dp.status, dp.json?.studio, dp.json?.studio_stored, dp.json?.text.includes("You booked a massage at Centro Tres Nuevo through us in October.")], [200, "Centro Tres Nuevo", "Centro Tres Nuevo - Barrio (Zona)", true]);
+  failNext["GET partners"] = { status: 500, body: { message: "down" } };
+  const dpu = await send({ request_id: 110, mode: "send" });
+  check(G, "partners cannot be read: refused, nothing sent", [dpu.status, dpu.json?.error, mails().length], [503, "unread", 0]);
+  DB.partners.length = 0;
+  const dpn = await send({ request_id: 110 });
+  check(G, "no partner row: the name on the request", [dpn.status, dpn.json?.studio], [200, "Centro Tres"]);
+  delete DB.whatsapp_requests.find((r) => r.id === 110).partner_id;
 
   // refusals
   DB.bookings.find((b) => b.id === "76").client_email = "persona.sesenta@hotmail.com.";
@@ -412,14 +439,33 @@ function seed() {
   for (const lang of ["en", "es"]) {
     const m = C.permissionEmail({ firstName: "Nombre", studio: "Centro Uno", month: 8, yesUrl: "https://book.massageclub.io/offers-permission#p=yab&c=yes&lang=" + lang, noUrl: "https://book.massageclub.io/offers-permission#p=yab&c=no&lang=" + lang, lang });
     const all = `${m.subject}\n${m.text}\n${m.html}`;
+    // What the HTML shows: no comments, styles or tags (links joined to their sentence).
+    const shown = m.html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<style[\s\S]*?<\/style>/g, " ").replace(/<\/?a\b[^>]*>/g, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
     check(G, `${lang}: no em or en dash, no spaced hyphen`, [DASH_RE.test(all), / - /.test(m.text)], [false, false], "CLAUDE.md: no em dashes");
-    check(G, `${lang}: no price, percent, euro, discount, free or promotion words`, /€|\beur\b|%|\d+ ?euros?|\bdiscount|\bdescuento \d|\bfree\b|gratis|\bpromo|\bsale\b|rebaja/i.test(all.replace(/<[^>]+>/g, " ")), false, "the Kelly rule exception: no offer, price or promotion");
+    check(G, `${lang}: no price, percent, euro, discount, free or promotion words`, /€|\beur\b|%|\d+ ?euros?|\bdiscount|\bdescuento \d|\bfree\b|gratis|\bpromo|\bsale\b|rebaja/i.test(`${m.subject}\n${m.text}\n${shown}`), false, "the Kelly rule exception: no offer, price or promotion");
     const hrefs = [...m.html.matchAll(/href="([^"]+)"/g)].map((x) => x[1].replace(/&amp;/g, "&"));
-    check(G, `${lang}: every link is book.massageclub.io`, hrefs.length >= 3 && hrefs.every((u) => u.startsWith("https://book.massageclub.io/")), true);
+    check(G, `${lang}: every link is book.massageclub.io (or a mailto to support@massageclub.io)`, [hrefs.filter((u) => u.startsWith("https://book.massageclub.io/")).length >= 3, hrefs.every((u) => u.startsWith("https://book.massageclub.io/") || u === "mailto:support@massageclub.io")], [true, true]);
     const textUrls = m.text.match(/https?:\/\/\S+/g) || [];
     check(G, `${lang}: every link in the text part is book.massageclub.io`, textUrls.every((u) => u.startsWith("https://book.massageclub.io/")), true);
-    const btns = [...m.html.matchAll(/<a href="[^"]+" style="([^"]+)">/g)].map((x) => x[1]).filter((s) => s.includes("border-radius:999px"));
-    check(G, `${lang}: two buttons, identical style (neither is pre-selected or bigger)`, [btns.length, btns[0] === btns[1]], [2, true]);
+    // The postcard's two stamp-edged buttons: same anchor style, same frames.
+    const btns = [...m.html.matchAll(/<a class="btn-a" href="([^"]+)" target="_blank" style="([^"]+)">([^<]+)<\/a>/g)];
+    check(G, `${lang}: two buttons, identical style (neither is pre-selected or bigger)`, [btns.length, btns[0]?.[2] === btns[1]?.[2], btns.map((b) => b[3])], [2, true, [C.PERMISSION_EMAIL_COPY[lang].yes, C.PERMISSION_EMAIL_COPY[lang].no]]);
+    const frames = [...m.html.matchAll(/<td class="(?:perf|frame)"[^>]*>/g)].map((x) => x[0]);
+    check(G, `${lang}: the frames round the two buttons are identical too`, [frames.length, frames[0] === frames[2], frames[1] === frames[3]], [4, true, true]);
+    check(G, `${lang}: the buttons go to the two answers`, btns.map((b) => fragOf(b[1].replace(/&amp;/g, "&")).get("c")), ["yes", "no"]);
+    // Images: only the website's own copies (public/email/permission-postcard),
+    // never storage on supabase.co; each with alt text or marked as decoration.
+    const imgs = [...m.html.matchAll(/<img\b[^>]*>/g)].map((x) => x[0]);
+    const srcs = imgs.map((t) => (t.match(/ src="([^"]+)"/) || [])[1]);
+    check(G, `${lang}: every image is served from book.massageclub.io/email/permission-postcard/`, [imgs.length >= 5, srcs.every((u) => typeof u === "string" && u.startsWith(C.POSTCARD_IMG)), /supabase\.co/.test(m.html)], [true, true, false]);
+    check(G, `${lang}: every image has an alt`, imgs.every((t) => / alt="[^"]*"/.test(t)), true);
+    check(G, `${lang}: every image it names is in public/email/permission-postcard`, [...new Set(srcs)].every((u) => fs.existsSync(path.join(root, "public/email/permission-postcard", u.slice(C.POSTCARD_IMG.length)))), true);
+    check(G, `${lang}: the stamp in its language`, srcs.includes(C.POSTCARD_IMG + (lang === "es" ? "stamp-es.png" : "stamp.png")), true);
+    // With images off the email still reads: every line of it is text.
+    const cc = C.PERMISSION_EMAIL_COPY[lang];
+    check(G, `${lang}: every line is text, so it reads with images off`, [cc.question, cc.detail, cc.yes, cc.no, cc.nothing, cc.stop, cc.privacy, cc.thanks, cc.footer, cc.hi("Nombre"), cc.who("Centro Uno", lang === "en" ? "September" : "septiembre")].map((x) => shown.includes(x)), Array(11).fill(true));
+    check(G, `${lang}: language, title and inbox preview`, [m.html.includes(`<html lang="${lang}"`), m.html.includes(`<title>${cc.subject}</title>`), m.html.includes(`>${cc.preheader}&#847;`), m.subject], [true, true, true, cc.subject]);
+    check(G, `${lang}: no spaced hyphen in what the HTML shows`, / - /.test(shown), false);
     check(G, `${lang}: both answers and a way to stop`, [m.text.includes(C.PERMISSION_EMAIL_COPY[lang].yes), m.text.includes(C.PERMISSION_EMAIL_COPY[lang].no), m.text.includes("support@massageclub.io"), m.text.includes("https://book.massageclub.io/privacy")], [true, true, true, true]);
     check(G, `${lang}: signed Massage Club, never Jordan`, [/Massage Club$/.test(m.text), /jordan/i.test(all)], [true, false]);
     check(G, `${lang}: names Massage Club, the studio and the month`, [m.text.includes("Massage Club"), m.text.includes("Centro Uno"), m.text.includes(lang === "en" ? "September" : "septiembre")], [true, true, true]);
@@ -430,10 +476,60 @@ function seed() {
     check(G, `${lang}: no promise never to ask again (the booking paths ask), no "one tap" (the page needs Save)`, /ask again|volveremos a preguntar|one tap|un toque/i.test(all), false);
     check(G, `${lang}: says the booking, not that a massage happened`, [/your massage at/i.test(all), m.text.includes(lang === "en" ? "You booked a massage at Centro Uno through us in September." : "En septiembre reservaste con nosotros un masaje en Centro Uno.")], [false, true]);
   }
-  const plain = C.permissionEmail({ firstName: "", studio: "Centro Uno", month: 0, yesUrl: "https://book.massageclub.io/x", noUrl: "https://book.massageclub.io/y" });
+  const Y0 = "https://book.massageclub.io/x", N0 = "https://book.massageclub.io/y";
+  const plain = C.permissionEmail({ firstName: "", studio: "Centro Uno", month: 0, yesUrl: Y0, noUrl: N0 });
   check(G, "no first name: a plain greeting", plain.text.split("\n")[0], "Hi,");
+  check(G, "no first name: the postcard's To line stays empty, not 'undefined'", [/undefined/.test(plain.html + plain.text), plain.html.includes('color:#2B2B2B;">&nbsp;</p>')], [false, true]);
   const xss = C.permissionEmail({ firstName: "<b>", studio: "A & B <script>", month: 0, yesUrl: "https://book.massageclub.io/x\"><script>", noUrl: "https://book.massageclub.io/y" });
-  check(G, "names and links are escaped in the HTML", [/<script>/.test(xss.html), /A &amp; B &lt;script&gt;/.test(xss.html)], [false, true]);
+  check(G, "names and links are escaped in the HTML", [/<script>|<b>/.test(xss.html), xss.html.includes("A&nbsp;&amp;&nbsp;B&nbsp;&lt;script&gt;"), xss.html.includes("&lt;b&gt;</p>"), xss.html.includes('href="https://book.massageclub.io/x&quot;&gt;&lt;script&gt;"'), xss.text.includes("A & B <script>")], [false, true, true, true, true]);
+  // Where a line may break: a short studio name stays whole, a long one may
+  // wrap; the headline's last word never sits alone. The text part is untouched.
+  const nook = C.permissionEmail({ firstName: "Nombre", studio: "Centro de Dos", month: 9, yesUrl: Y0, noUrl: N0 });
+  check(G, "a short studio name stays on one line (HTML only)", [nook.html.includes("at Centro&nbsp;de&nbsp;Dos through us in&nbsp;October."), nook.text.includes("at Centro de Dos through us in October.")], [true, true]);
+  const long = C.permissionEmail({ firstName: "Nombre", studio: "Centro con un nombre muy largo", month: 9, yesUrl: Y0, noUrl: N0 });
+  check(G, "a long studio name may wrap", long.html.includes("at Centro con un nombre muy largo through us"), true);
+  // The headline ties its last two words only when they fit a 320px phone at
+  // 29px with no head styles: "en cuando?" yes, "occasional offers?" no (it
+  // made the card 13px wider than the screen).
+  check(G, "the headline ties a short last pair only", [nook.html.includes("occasional offers?</h1>"), nook.html.includes("occasional&nbsp;offers?"), C.permissionEmail({ firstName: "N", studio: "C", month: 9, yesUrl: Y0, noUrl: N0, lang: "es" }).html.includes("de vez en&nbsp;cuando?</h1>")], [true, false, true]);
+
+  // The plain-text part, word for word: English as Jordan was shown it on
+  // 1 Dec (emails.md), Spanish as written for #67 on 4 Dec.
+  const Y = "https://book.massageclub.io/offers-permission#p=yab&c=yes", N = "https://book.massageclub.io/offers-permission#p=yab&c=no";
+  check(G, "en: the plain text, word for word", C.permissionEmail({ firstName: "Nombre", studio: "Centro Uno", month: 8, yesUrl: Y, noUrl: N, lang: "en" }).text, [
+    "Hi Nombre,", "",
+    "This is Massage Club, the Madrid massage booking service. You booked a massage at Centro Uno through us in September.", "",
+    "Would you like us to email you occasional offers? These would be deals that studios give Massage Club customers, and new studios you can book.", "",
+    `Yes, send me offers: ${Y}`, `No thanks: ${N}`, "",
+    "If you say no, or just ignore this email, nothing changes and we will not email you about this again.", "",
+    "If you say yes, you can stop any time: every offer email has an unsubscribe link, or you can write to support@massageclub.io.", "",
+    "How we use your details: https://book.massageclub.io/privacy", "",
+    "Thanks,", "Massage Club",
+  ].join("\n"));
+  check(G, "es: the plain text, word for word", C.permissionEmail({ firstName: "Nombre", studio: "Centro Uno", month: 8, yesUrl: Y, noUrl: N, lang: "es" }).text, [
+    "Hola, Nombre:", "",
+    "Te escribimos desde Massage Club, el servicio de reservas de masajes en Madrid. En septiembre reservaste con nosotros un masaje en Centro Uno.", "",
+    "¿Quieres que te enviemos ofertas por email de vez en cuando? Serían descuentos que los centros ofrecen a los clientes de Massage Club y nuevos centros donde puedes reservar.", "",
+    `Sí, quiero ofertas: ${Y}`, `No, gracias: ${N}`, "",
+    "Si dices que no, o simplemente no haces caso a este email, no cambia nada y no te volveremos a escribir sobre esto.", "",
+    "Si dices que sí, puedes darte de baja cuando quieras: todos los emails de ofertas llevan un enlace para hacerlo, o puedes escribirnos a support@massageclub.io.", "",
+    "Cómo usamos tus datos: https://book.massageclub.io/privacy", "",
+    "Gracias,", "Massage Club",
+  ].join("\n"));
+  const es = C.PERMISSION_EMAIL_COPY.es;
+  check(G, "es: subject, inbox preview and the postcard's own words", [es.subject, es.preheader, es.to, es.from, es.stamp, es.stampAlt, es.footer], ["Una pregunta rápida de Massage Club", "¿Quieres recibir ofertas por email de vez en cuando? Solo tienes que responder sí o no.", "Para", "De", "stamp-es.png", "Sello de Massage Club, Madrid", "Kinsol LLC, que opera con el nombre comercial Massage Club, 1500 N Grant St, Ste N, Denver, CO 80203, Estados Unidos"]);
+  check(G, "the footer names the controller as CLAUDE.md does", C.PERMISSION_EMAIL_COPY.en.footer, "Kinsol LLC, trading as Massage Club, 1500 N Grant St, Ste N, Denver, CO 80203, United States");
+
+  // The page saves PERMISSION_COPY[lang].notice; the function refuses any
+  // other words. The two must be the same, letter for letter.
+  const optIn = fs.readFileSync(path.join(root, "src/lib/marketingOptIn.ts"), "utf8");
+  const pageCopy = optIn.slice(optIn.indexOf("export const PERMISSION_COPY"));
+  const notices = [...pageCopy.matchAll(/\bnotice:\s*"([^"]+)"/g)].slice(0, 2).map((x) => x[1]);
+  check(G, "the page's notices are PERMISSION_WORDING, letter for letter", notices, [WORD, WORD_ES]);
+  check(G, "the page's stamps are the same files as the email's", [...pageCopy.matchAll(/\bstamp:\s*"([^"]+)"/g)].slice(0, 2).map((x) => x[1]), ["/email/permission-postcard/" + C.PERMISSION_EMAIL_COPY.en.stamp, "/email/permission-postcard/" + C.PERMISSION_EMAIL_COPY.es.stamp]);
+  check(G, "the page's stamp alt texts are the email's", [...pageCopy.matchAll(/\bstampAlt:\s*"([^"]+)"/g)].slice(0, 2).map((x) => x[1]), [C.PERMISSION_EMAIL_COPY.en.stampAlt, C.PERMISSION_EMAIL_COPY.es.stampAlt]);
+  const privacyPage = fs.readFileSync(path.join(root, "src/pages/Privacy.tsx"), "utf8");
+  check(G, "es footer names the controller with the privacy page's phrase", [privacyPage.includes("que opera con el nombre comercial"), C.PERMISSION_EMAIL_COPY.es.footer.startsWith("Kinsol LLC, que opera con el nombre comercial Massage Club, ")], [true, true]);
   check(G, "the permission words: no dashes", DASH_RE.test(WORD + WORD_ES), false);
 }
 

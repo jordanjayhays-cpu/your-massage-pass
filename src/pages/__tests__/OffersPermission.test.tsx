@@ -123,6 +123,51 @@ describe("/offers-permission", () => {
     expect(vi.mocked(trackEvent)).not.toHaveBeenCalledWith("consent_save_error", expect.anything());
   });
 
+  it("the postcard: its images are this site's own files, nothing loads from another host", () => {
+    at(`#p=${TOKEN}&c=yes&lang=en`);
+    const { container } = render(<OffersPermission />);
+    const srcs = Array.from(container.querySelectorAll("[src]")).map((e) => e.getAttribute("src") || "");
+    expect(srcs.length).toBeGreaterThanOrEqual(2);
+    for (const s of srcs) expect(s.startsWith("/email/permission-postcard/"), s).toBe(true);
+    expect(screen.getByRole("img", { name: "Massage Club" })).toHaveAttribute("src", "/email/permission-postcard/wordmark-terracotta.png");
+    expect(screen.getByRole("img", { name: C.stampAlt })).toHaveAttribute("src", "/email/permission-postcard/stamp.png");
+    for (const a of Array.from(container.querySelectorAll("a"))) expect(a.getAttribute("href")).toBe("/privacy");
+    expect(container.querySelector("script, iframe, link")).toBeNull();
+    expect(screen.getByText(C.card)).toBeInTheDocument();
+  });
+
+  it("the two answers keep the same classes when one is chosen (only aria-pressed differs)", () => {
+    at(`#p=${TOKEN}&c=yes&lang=en`);
+    render(<OffersPermission />);
+    expect(yesBtn().className).toBe(noBtn().className);
+    expect(yesBtn().getAttribute("style")).toBe(noBtn().getAttribute("style"));
+  });
+
+  it("a saved answer shows the postmark and the saved words, and only then", async () => {
+    save.mockResolvedValueOnce({ ok: true });
+    at(`#p=${TOKEN}&c=yes&lang=en`);
+    const { container } = render(<OffersPermission />);
+    expect(container.querySelector(".mcpc-done")).toBeNull();
+    fireEvent.click(saveBtn());
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(C.savedYes));
+    expect(screen.getByRole("status")).toHaveTextContent(C.savedMark.trim());
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("Spanish: the Spanish stamp, the Spanish words, and Save sends lang es", async () => {
+    save.mockResolvedValueOnce({ ok: true });
+    const E = PERMISSION_COPY.es;
+    at(`#p=${TOKEN}&c=yes&lang=es`);
+    render(<OffersPermission />);
+    expect(screen.getByRole("img", { name: E.stampAlt })).toHaveAttribute("src", "/email/permission-postcard/stamp-es.png");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(E.title);
+    expect(screen.getByText(E.card)).toBeInTheDocument();
+    expect(screen.getByText(E.picked)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: E.save }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(E.savedYes));
+    expect(save).toHaveBeenCalledWith({ choice: "yes", lang: "es", p: TOKEN });
+  });
+
   it("Spanish with lang=es", () => {
     at(`#p=${TOKEN}&c=no&lang=es`);
     render(<OffersPermission />);
