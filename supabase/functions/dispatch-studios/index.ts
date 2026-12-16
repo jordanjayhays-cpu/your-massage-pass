@@ -168,6 +168,35 @@
 //  - Only studios with a yes on record, or brought back by Jordan, are asked.
 //  - At most 4 studios per request, whatever the waves, unless Jordan lifts
 //    it by hand for studios he names (v51, max_asks, at most 10).
+//
+// v52 (30 Nov, Jordan: Massage Club Manila, same database; phase 1 only).
+//   Every request and studio belongs to a market (whatsapp_requests.market,
+//   partners.market, 'mad' when blank), and its clock, sending hours and
+//   phone shape come from public.markets through _shared/market.ts. Madrid
+//   reads exactly as before: its row holds today's values, and with no table
+//   the built-in MADRID is used. The request's day ("Hoy", "mañana"), stale,
+//   too late, same day and closed-now are read on the request's own clock, so
+//   a Manila request made at 00:30 Manila (still yesterday in Madrid) is not
+//   stale. A market whose markets.enabled is false is never touched: the
+//   sweep, the widen and the chase skip it, and request_id, studio_note,
+//   notify, won, reask and customer_text refuse it (a dry run still shows
+//   what would happen). Studios are only written to in Spanish today, so a
+//   market whose studios read another language gets nothing until its own
+//   templates exist (phase 3). dispatch_candidates and cheapest_candidates get
+//   p_market. Outside Madrid, parseHours also reads "10AM-10PM", "10:00 am -
+//   9:30 pm", "24 hours", "Sun closed" and a close after midnight
+//   ("18:00-02:00"); Madrid's hours are read by the v16 parser unchanged.
+//   Review fixes (30 Nov): a market-column probe that gets neither rows nor
+//   "no such column" no longer counts as present (each read that names the
+//   column falls back without it on "no such column"), and opening hours
+//   that cannot be read stop the ask (recheck_failed) instead of letting
+//   every studio through.
+//   TODO(jordan): three Manila defaults he has not answered yet, all in the
+//   markets row: studios written to 09:00-21:00 Manila time, Manila off
+//   (markets.mnl.enabled false), and no partner fee (0: nothing in this file
+//   quotes or mentions a fee to any studio, in any market).
+
+import { MADRID, type Market, cityClock, cityToday, loadMarkets, marketCode, normalisePhone, resetMarketCache, sendingHoursText, withinSendingHours as marketInHours } from "../_shared/market.ts";
 
 const SUPABASE_URL = "https://jglftdstrowwckwqmpue.supabase.co";
 let OPS_KEY = Deno.env.get("OPS_KEY") || "";
@@ -226,8 +255,8 @@ const MAX_ASKS_PER_REQUEST = 4;
 // customer's cancel words, test customers) still applies.
 const MAX_ASKS_OVERRIDE = 10;
 
-const OPEN_HOUR = 9;
-const CLOSE_HOUR = 21;
+// v52: the sending hours (09:00-21:00 Madrid until now) are each market's
+// send_open_h and send_close_h, read on its own clock (withinSendingHours).
 
 const JORDAN_NUMBERS = ["15622355063", "34612474827", "34613977900"];
 const TEST_EMAILS = ["jordan.hays@student.ie.edu", "jordanjayhays@gmail.com", "jordan@massageclub.io", "support@massageclub.io", "jordan@niahconnect.com", "cata.waack@gmail.com", "elon_yilong@student.ie.edu", "longyi_elon@outlook.com", "geromin.nepomuceno@student.ie.edu", "ritiktulsyan674@gmail.com", "sarfrazsingh@gmail.com", "guest@massageclub.io"];
@@ -347,14 +376,129 @@ const reqDuration = (r: Record<string, unknown>): number => {
   return m ? parseInt(m[1], 10) : 60;
 };
 
-function madridHour(): number {
-  const s = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hour12: false }).format(new Date());
-  return parseInt(s, 10);
-}
-const withinSendingHours = () => {
-  const h = madridHour();
-  return h >= OPEN_HOUR && h < CLOSE_HOUR;
+// ---- v52: markets ----------------------------------------------------------
+// Read once per invocation (loadMarketState, first thing in handleRequest).
+// MARKETS starts as Madrid alone, so anything that runs before the read, or
+// on a database without the migration, is Madrid as it always was.
+let MARKETS = new Map<string, Market>([["mad", MADRID]]);
+// Which of the migration's columns exist: true (the probe read it), false
+// (the database said there is no such column) or null (the probe got neither:
+// a 502 page, a 401, a timeout). A read that names the column is made while it
+// is true or null (sqMk, requestMarketGate, studioMarketOf); when the database
+// answers "no such column" the read is made again without it, every row is
+// Madrid's as before the migration, and the column counts as absent for the
+// rest of the invocation. So each row is read as the database it runs on
+// holds it, whatever the probe saw: on today's database every read is the
+// one v51 made (review, 30 Nov: a failed probe used to count as present, the
+// hours read then failed and closed studios were asked), and once the column
+// exists a Manila row is never read as Madrid's.
+let MK_COLS: { requests: boolean | null; partners: boolean | null } = { requests: false, partners: false };
+// "column ... market does not exist" from PostgREST (42703 on a read).
+const noMarketColumn = (out: unknown): boolean => {
+  const s = typeof out === "string" ? out : JSON.stringify(out ?? "");
+  return /42703|PGRST204/.test(s) && /\bmarket\b/.test(s);
 };
+async function columnExists(table: string): Promise<boolean | null> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?select=market&limit=1`, { headers: H() });
+    const txt = await res.text();
+    if (res.ok) return true;
+    return /42703|PGRST205|42P01|does not exist|Could not find/i.test(txt) ? false : null;
+  } catch { return null; }
+}
+// A read whose select names the market column (withMarketCol,
+// withPartnerMarket). Asked again without it when the column does not exist.
+async function sqMk(path: string): Promise<any> {
+  const key: "requests" | "partners" = path.startsWith("partners") ? "partners" : "requests";
+  const named = /[,=]market(?=&|$)/.test(path);
+  const out = await sq(path);
+  if (Array.isArray(out)) {
+    if (named) MK_COLS[key] = true;
+    return out;
+  }
+  if (!named || !noMarketColumn(out)) return out;
+  MK_COLS[key] = false;
+  console.log(`[dispatch] ${key}.market does not exist, read again without it`);
+  return await sq(path.replace(/,market(?=&|$)/, ""));
+}
+async function loadMarketState(): Promise<void> {
+  resetMarketCache();
+  const [set, requests, partners] = await Promise.all([
+    loadMarkets({ url: SUPABASE_URL, key: svc() }),
+    columnExists("whatsapp_requests"),
+    columnExists("partners"),
+  ]);
+  MARKETS = set.byCode;
+  MK_COLS = { requests, partners };
+}
+// The market a request (or partner) row belongs to. null: a city we have no
+// usable markets row for, which is never written to.
+function marketFor(r?: Record<string, unknown> | null): Market | null {
+  const c = marketCode(r?.market);
+  return MARKETS.get(c) ?? (c === "mad" ? MADRID : null);
+}
+const tzOf = (r?: Record<string, unknown> | null) => (marketFor(r) ?? MADRID).tz;
+// Why nothing may be done for this row's market now, or null.
+function marketBlock(r?: Record<string, unknown> | null): string | null {
+  const c = marketCode(r?.market);
+  const m = marketFor(r);
+  if (!m) return `market ${c} is unknown`;
+  if (!m.enabled) return `market ${c} is not enabled`;
+  return null;
+}
+// The same, for anything a studio would read. Every studio message in this
+// file is Spanish, so a market whose studios read another language gets none
+// until its own templates exist (phase 3).
+function studioMarketBlock(r?: Record<string, unknown> | null): string | null {
+  const why = marketBlock(r);
+  if (why) return why;
+  const m = marketFor(r)!;
+  return m.studioLang === "es" ? null : `no studio messages in ${m.studioLang || "its language"} yet (market ${m.code})`;
+}
+// A select list with the market column added unless it is known to be absent
+// (read it through sqMk).
+const withMarketCol = (cols: string) => MK_COLS.requests === false ? cols : `${cols},market`;
+const withPartnerMarket = (cols: string) => MK_COLS.partners === false ? cols : `${cols},market`;
+// The enabled markets, for the sweep and the widen: a PostgREST filter unless
+// the column is known to be absent, else "" (every row is Madrid's).
+function enabledMarketFilter(): string {
+  const on = [...MARKETS.values()].filter((m) => m.enabled).map((m) => m.code);
+  return MK_COLS.requests === false ? "" : `&market=in.(${on.map(encodeURIComponent).join(",")})`;
+}
+// A whatsapp_requests read limited to the markets that are on. If the
+// database refuses the filter, the rows are read without it and each one is
+// still checked on its own (marketBlock, on the row read with select=*)
+// before anything is done with it.
+async function sqEnabled(path: string): Promise<any> {
+  const f = enabledMarketFilter();
+  if (!f) return await sq(path);
+  if (![...MARKETS.values()].some((m) => m.enabled)) return [];
+  const out = await sq(`${path}${f}`);
+  if (Array.isArray(out)) { MK_COLS.requests = true; return out; }
+  if (noMarketColumn(out)) MK_COLS.requests = false;
+  console.log(`[dispatch] market filter refused, checking each row instead: ${JSON.stringify(out).slice(0, 160)}`);
+  return await sq(path);
+}
+// For an op that names a request (notify, won, customer_text): why it may not
+// go on because of the request's market, or null. A request we cannot find
+// goes on as before (each op has its own answer for that).
+async function requestMarketGate(requestId: unknown): Promise<string | null> {
+  if (MK_COLS.requests === false) return null;
+  const rows = await sq(`whatsapp_requests?id=eq.${Number(requestId)}&select=market&limit=1`);
+  if (!Array.isArray(rows)) {
+    if (noMarketColumn(rows)) { MK_COLS.requests = false; return null; }
+    return "the request's market could not be read";
+  }
+  MK_COLS.requests = true;
+  return rows[0] ? marketBlock(rows[0]) : null;
+}
+
+// The hour in Madrid, for the logs.
+const madridHour = (): number => cityClock(MADRID.tz).hour;
+// v52: a market's own sending hours on its own clock; Madrid's row is 09:00-21:00.
+const withinSendingHours = (m: Market = marketFor({}) ?? MADRID) => marketInHours(m);
+// "outside 9:00-21:00 Madrid", word for word as before.
+const outsideHours = (m: Market = marketFor({}) ?? MADRID) => `outside ${sendingHoursText(m)}`;
 
 async function sq(path: string, init?: RequestInit) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { ...(init || {}), headers: { ...H(), ...((init?.headers as Record<string, string>) || {}) } });
@@ -366,6 +510,24 @@ async function rpc(fn: string, args: Record<string, unknown>) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: H(), body: JSON.stringify(args) });
   const out = await res.json().catch(() => []);
   return Array.isArray(out) ? out : [];
+}
+// v52: dispatch_candidates and cheapest_candidates take p_market once the
+// migration is in. Before it (no market column), or while that is not known,
+// Madrid calls them exactly as before (p_market defaults to 'mad' once it
+// exists) and any other market gets nobody. After it, a function that still has
+// no p_market (PGRST202) is asked again without one for Madrid only; any
+// other market gets nobody rather than Madrid's studios.
+async function rpcMarket(fn: string, args: Record<string, unknown>, market: string) {
+  if (!MK_COLS.requests) return market === "mad" ? await rpc(fn, args) : [];
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: H(), body: JSON.stringify({ ...args, p_market: market }) });
+  const out = await res.json().catch(() => null);
+  if (Array.isArray(out)) return out;
+  if (market === "mad" && /PGRST202|42883|Could not find the function/i.test(JSON.stringify(out))) {
+    console.log(`[dispatch] ${fn} has no p_market yet, asked again for Madrid without it`);
+    return await rpc(fn, args);
+  }
+  console.log(`[dispatch] ${fn} for market ${market} failed: ${JSON.stringify(out).slice(0, 200)}`);
+  return [];
 }
 
 // v49: a setting Jordan can change without a deploy, read the way wa-bot's
@@ -562,11 +724,12 @@ function concreteTime(t: unknown): string {
 // relaxation"). A day we cannot read is left out instead.
 const ES_FECHA = new Intl.DateTimeFormat("es-ES", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 const fechaEs = (d: Date) => ES_FECHA.format(d).replace(",", "").toLowerCase();
-const daysFromToday = (d: Date) => Math.round((d.getTime() - madridToday().getTime()) / 864e5);
+// v52: days from today on the request's own clock (Madrid's for Madrid).
+const daysFromToday = (d: Date, tz: string) => Math.round((d.getTime() - cityToday(tz).getTime()) / 864e5);
 function diaFrase(r: Record<string, unknown>): string {
   const d = requestDate(r);
   if (!d) return "";
-  const n = daysFromToday(d);
+  const n = daysFromToday(d, tzOf(r));
   if (n === 0) return "hoy";
   if (n === 1) return "mañana";
   return `el ${fechaEs(d)}`;
@@ -632,20 +795,49 @@ const DAY_IDX: Record<string, number> = {
   sun: 0, dom: 0, mon: 1, lun: 1, tue: 2, mar: 2, wed: 3, mie: 3, thu: 4, jue: 4, fri: 5, vie: 5, sat: 6, sab: 6,
 };
 const stripAccents = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "");
-function parseHours(text: unknown): Map<number, [number, number]> | null {
-  const raw = stripAccents(String(text || "").toLowerCase()).trim();
+// v52 (Manila): with wide (a studio outside Madrid), also "10AM-10PM" and
+// "10:00 am - 9:30 pm" (read as the 24-hour clock first), "24 hours" or
+// "24/7" (00:00-24:00), "Mon-Sun:" with a colon, "everyday", and "Sun
+// closed" (that day stays shut, the rest are read); and a close at or before
+// the open ("18:00-02:00", "11am-2am") runs past midnight: slotOpenAt reads
+// the small hours as part of the evening before.
+// Madrid (wide false) is the v16 parser and the v16 open test, character for
+// character (review, 30 Nov): a Madrid string such as "Lun-Sab 10:00-20:00,
+// Dom cerrado" or "Lun-Dom 10:00-00:00" reads exactly as it did until v51,
+// and tests/dispatch/market_test.ts pins both readings of each such string.
+// TODO(jordan): turn the wide reading on for Madrid too once he agrees. It
+// would stop a Madrid studio that wrote "Dom cerrado" being asked on a Sunday
+// (today that string is unreadable, so it never blocks an ask), and it would
+// let "Lun-Dom 10:00-00:00" be asked in the evening (today it reads as shut
+// all day).
+const wideHours = (market: unknown): boolean => marketCode(market) !== "mad";
+function parseHours(text: unknown, wide = false): Map<number, [number, number]> | null {
+  const ampm = (_m: string, h: string, mm: string | undefined, ap: string) => `${(parseInt(h, 10) % 12) + (ap === "p" ? 12 : 0)}:${mm || "00"}`;
+  let raw = stripAccents(String(text || "").toLowerCase()).trim();
+  if (wide) {
+    raw = raw.replace(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?\s?m\b\.?/g, ampm)
+      .replace(/(^|\s)(?:open\s+|abierto\s+)?(?:24\s*(?:hours|hrs|horas)|24\/7)(?=$|[\s,;])/g, (_m: string, pre: string) => `${pre}00:00-24:00`);
+  }
   if (!raw) return null;
   const out = new Map<number, [number, number]>();
   const toMin = (h: string) => { const [a, b] = h.split(":"); return parseInt(a, 10) * 60 + (parseInt(b || "0", 10) || 0); };
+  const shut: number[] = [];
   for (const seg0 of raw.split(/[,;]|\s+y\s+|\s+and\s+/)) {
     const seg = seg0.trim();
     if (!seg) continue;
+    const cl = wide ? seg.match(/^([a-z]{3})[a-z]*(?:\s*[-–]\s*([a-z]{3})[a-z]*)?\s*:?\s*(?:closed|cerrado)$/) : null;
+    if (cl) {
+      const a = DAY_IDX[cl[1]], b = cl[2] ? DAY_IDX[cl[2]] : DAY_IDX[cl[1]];
+      if (a === undefined || b === undefined) return null;
+      for (let d = a; ; d = (d + 1) % 7) { shut.push(d); if (d === b) break; }
+      continue;
+    }
     const m = seg.match(/^(.*?)\s*(\d{1,2}(?::\d{2})?)\s*[-–a]\s*(\d{1,2}(?::\d{2})?)\s*h?$/);
     if (!m) return null;
-    const dayPart = m[1].trim();
+    const dayPart = wide ? m[1].trim().replace(/\s*:$/, "") : m[1].trim();
     const open = toMin(m[2]), close = toMin(m[3]);
     const days: number[] = [];
-    if (dayPart === "" || /^(daily|todos los dias|every day|diario|cada dia)$/.test(dayPart)) days.push(0, 1, 2, 3, 4, 5, 6);
+    if (dayPart === "" || (wide ? /^(daily|todos los dias|every day|everyday|diario|cada dia)$/ : /^(daily|todos los dias|every day|diario|cada dia)$/).test(dayPart)) days.push(0, 1, 2, 3, 4, 5, 6);
     else {
       for (const tok of dayPart.split(/\s*\/\s*|\s+/)) {
         const range = tok.match(/^([a-z]{3})[a-z]*\s*[-–]\s*([a-z]{3})[a-z]*$/);
@@ -662,16 +854,26 @@ function parseHours(text: unknown): Map<number, [number, number]> | null {
     }
     for (const d of days) out.set(d, [open, close]);
   }
+  for (const d of shut) out.delete(d);
   return out.size ? out : null;
 }
-// The calendar day the customer asked for, as a Madrid-local date, or null
-// when it cannot be read ("Flexible", a time band, a typo).
-const MADRID_YMD = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
-const MONTHS: Record<string, number> = { jan: 0, ene: 0, feb: 1, mar: 2, apr: 3, abr: 3, may: 4, jun: 5, jul: 6, aug: 7, ago: 7, sep: 8, set: 8, oct: 9, nov: 10, dec: 11, dic: 11 };
-function madridToday(): Date {
-  const [y, m, d] = MADRID_YMD.format(new Date()).split("-").map((x) => parseInt(x, 10));
-  return new Date(Date.UTC(y, m - 1, d));
+// Is a studio with these hours open at minute `min` of weekday `dow` (0 =
+// Sunday)? Madrid (wide false): the v16 test, open <= min < close on that
+// day. v52, wide: a slot whose close is at or before its open runs past
+// midnight, so the small hours of a day belong to the evening before.
+function slotOpenAt(hours: Map<number, [number, number]>, dow: number, min: number, wide = false): boolean {
+  const s = hours.get(dow);
+  if (!wide) return !!s && min >= s[0] && min < s[1];
+  if (s && (s[1] > s[0] ? min >= s[0] && min < s[1] : min >= s[0])) return true;
+  const prev = hours.get((dow + 6) % 7);
+  return !!prev && prev[1] <= prev[0] && min < prev[1];
 }
+// The calendar day the customer asked for, as a date in the request's own
+// city (v52: its market's clock, Madrid's for Madrid), or null when it cannot
+// be read ("Flexible", a time band, a typo).
+const MONTHS: Record<string, number> = { jan: 0, ene: 0, feb: 1, mar: 2, apr: 3, abr: 3, may: 4, jun: 5, jul: 6, aug: 7, ago: 7, sep: 8, set: 8, oct: 9, nov: 10, dec: 11, dic: 11 };
+// v52: today on the request's own clock, as a UTC midnight (was madridToday).
+const todayFor = (r?: Record<string, unknown> | null): Date => cityToday(tzOf(r));
 // v37 (Jordan, 25 Sept): "just be smart when sending out studios."
 //
 // Andres finished his booking at 19:51 tonight asking for the 18-21 band. Nine
@@ -684,14 +886,10 @@ function madridToday(): Date {
 // the time it takes the customer to get there.
 const LEAD_MINUTES = 45;
 const MASSAGE_MINUTES = 60;
-function madridNowMinutes(): number {
-  const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour12: false, hour: "2-digit", minute: "2-digit" }).formatToParts(new Date());
-  const g = (k: string) => Number(p.find((x) => x.type === k)?.value || 0);
-  return (g("hour") % 24) * 60 + g("minute");
-}
+// v52: on the request's own clock; the reason names its city ("in Madrid").
 function tooLateReason(r: Record<string, unknown>): string | null {
   const d = requestDate(r);
-  if (!d || d.getTime() !== madridToday().getTime()) return null;
+  if (!d || d.getTime() !== todayFor(r).getTime()) return null;
   const t = String(r.time1 || "");
   const range = t.match(/\((\d{1,2})\s*-\s*(\d{1,2})\)/);
   const exact = concreteTime(t);
@@ -699,10 +897,10 @@ function tooLateReason(r: Record<string, unknown>): string | null {
   const endMin = range ? parseInt(range[2], 10) * 60 : (exact ? parseInt(exact.slice(0, 2), 10) * 60 + parseInt(exact.slice(3), 10) + MASSAGE_MINUTES : 0);
   if (!endMin) return null;
   const lastStart = endMin - MASSAGE_MINUTES;
-  const now = madridNowMinutes();
+  const now = cityClock(tzOf(r)).minutes;
   if (now + LEAD_MINUTES <= lastStart) return null;
   const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-  return `asked for ${t || "today"}, last possible start ${hhmm(lastStart)}, it is ${hhmm(now)} in Madrid`;
+  return `asked for ${t || "today"}, last possible start ${hhmm(lastStart)}, it is ${hhmm(now)} in ${(marketFor(r) ?? MADRID).name}`;
 }
 
 // v37: a studio asked three times that has never once written back is not a
@@ -975,14 +1173,15 @@ function appendNote(prev: unknown, add: string): string {
 // Hatem's "Tomorrow" would have become Sunday. Same fault the customer copy had
 // until Tuesday. Anchor to created_at, fall back to today only when there is no
 // timestamp to anchor to.
-function madridDayOf(iso: unknown): Date {
+// v52: on the request's own clock. H7 of the Manila review: from 00:00 to
+// 07:00 Manila it is still yesterday in Madrid, so a Manila "Hoy" read on
+// Madrid's date was a day early, and stale.
+function dayOf(iso: unknown, tz: string): Date {
   const t = Date.parse(String(iso || ""));
-  if (!t) return madridToday();
-  const [y, m, d] = MADRID_YMD.format(new Date(t)).split("-").map((x) => parseInt(x, 10));
-  return new Date(Date.UTC(y, m - 1, d));
+  return cityToday(tz, t ? new Date(t) : new Date());
 }
 function requestDate(r: Record<string, unknown>): Date | null {
-  const today = madridDayOf(r.created_at);
+  const today = dayOf(r.created_at, tzOf(r));
   const plus = (n: number) => new Date(today.getTime() + n * 86400e3);
   const texts = [String(r.message_text || "").match(/Fecha: ([^|]+)/)?.[1] || "", String(r.day1 || "")];
   for (const t0 of texts) {
@@ -1013,18 +1212,26 @@ const hm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${
 // enough to land on a shut studio, and Calma would have been written to on a
 // Sunday morning they are closed. Unknown hours mean we say nothing either way,
 // because 160 of our studios have none on file and silence is not a closure.
-function closedNowReason(hoursText: unknown): string | null {
-  const hours = parseHours(hoursText);
+// v52: on the studio's own clock (its market's; Madrid's by default), and
+// read the wide way only outside Madrid (wideHours).
+function closedNowReason(hoursText: unknown, tz: string = MADRID.tz, wide = false): string | null {
+  const hours = parseHours(hoursText, wide);
   if (!hours) return null;
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date());
-  const get = (t: string) => parts.find((x) => x.type === t)?.value || "";
-  const dow = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(get("weekday").slice(0, 3).toLowerCase());
+  const c = cityClock(tz);
+  const dow = c.weekday;
   if (dow < 0) return null;
+  if (slotOpenAt(hours, dow, c.minutes, wide)) return null;
   const slot = hours.get(dow);
   if (!slot) return `cerrado los ${ES_WEEKDAY[dow]}`;
-  const now = parseInt(get("hour"), 10) * 60 + parseInt(get("minute"), 10);
-  if (now < slot[0] || now >= slot[1]) return `fuera de su horario (${hm(slot[0])}-${hm(slot[1])})`;
-  return null;
+  return `fuera de su horario (${hm(slot[0])}-${hm(slot[1])})`;
+}
+// v52: the part of a stored number a partners search matches on: without
+// its country code for Madrid (34) and Manila (63) numbers, so "+34 6..." and
+// "6..." are both found, as before for Madrid.
+function localPart(d: string): string {
+  if (d.startsWith("34") && d.length === 11) return d.slice(2);
+  if (d.startsWith("63") && d.length === 12) return d.slice(2);
+  return d;
 }
 
 // v33 (Jordan, 19 Sept): "you should have an automatic rule, I mean this is
@@ -1048,9 +1255,23 @@ const shutCache = new Map<string, { why: string | null; at: number }>();
 async function studioNameFor(toDigits: string): Promise<string | null> {
   const d = digits(toDigits);
   if (!d) return null;
-  const local = d.startsWith("34") && d.length === 11 ? d.slice(2) : d;
+  const local = localPart(d);
   const rows = await sq(`partners?or=(whatsapp.ilike.*${local}*,phone.ilike.*${local}*)&select=business_name&limit=1`);
   return Array.isArray(rows) && rows[0] ? String(rows[0].business_name || "a studio") : null;
+}
+// v52: the market of the studio on this number, or null when the number is
+// not a studio's (or the column does not exist yet: every studio is Madrid's).
+async function studioMarketOf(toDigits: string): Promise<Record<string, unknown> | null> {
+  const d = digits(toDigits);
+  if (!d || MK_COLS.partners === false) return null;
+  const local = localPart(d);
+  const rows = await sq(`partners?or=(whatsapp.ilike.*${local}*,phone.ilike.*${local}*)&select=market&limit=1`);
+  if (!Array.isArray(rows)) {
+    if (noMarketColumn(rows)) { MK_COLS.partners = false; return null; }
+    return { market: "?" }; // unreadable: refuse, never guess Madrid
+  }
+  MK_COLS.partners = true;
+  return rows[0] ? { market: rows[0].market } : null;
 }
 
 async function studioShutNow(toDigits: string): Promise<string | null> {
@@ -1058,12 +1279,13 @@ async function studioShutNow(toDigits: string): Promise<string | null> {
   if (!d) return null;
   const cached = shutCache.get(d);
   if (cached && Date.now() - cached.at < 60e3) return cached.why;
-  const local = d.startsWith("34") && d.length === 11 ? d.slice(2) : d;
-  const rows = await sq(`partners?or=(whatsapp.ilike.*${local}*,phone.ilike.*${local}*)&select=business_name,opening_hours&limit=1`);
+  const local = localPart(d);
+  const rows = await sqMk(`partners?or=(whatsapp.ilike.*${local}*,phone.ilike.*${local}*)&select=${withPartnerMarket("business_name,opening_hours")}&limit=1`);
   const p = Array.isArray(rows) && rows[0] ? rows[0] : null;
   // Not a studio at all (a customer), or no hours on file: this gate says
   // nothing. 160 of our studios have no hours and silence is not a closure.
-  let why: string | null = p ? closedNowReason(p.opening_hours) : null;
+  // v52: read on the studio's own clock.
+  let why: string | null = p ? closedNowReason(p.opening_hours, tzOf(p), wideHours(p.market)) : null;
   if (why) {
     const lastIn = await sq(`wa_messages?phone=eq.${d}&direction=eq.in&order=created_at.desc&limit=1&select=created_at`);
     const t = Array.isArray(lastIn) && lastIn[0]?.created_at ? Date.parse(lastIn[0].created_at) : 0;
@@ -1075,18 +1297,22 @@ async function studioShutNow(toDigits: string): Promise<string | null> {
 }
 
 // Why this studio should not be asked for this request, or null if it may be.
+// v52: r's market is the studio's (dispatchOne and reask drop any other), so
+// its hours are read the wide way only outside Madrid.
 function closedReason(hoursText: unknown, r: Record<string, unknown>): string | null {
-  const hours = parseHours(hoursText);
+  const wide = wideHours(r.market);
+  const hours = parseHours(hoursText, wide);
   if (!hours) return null;
   const date = requestDate(r);
   if (!date) return null;
-  const slot = hours.get(date.getUTCDay());
-  if (!slot) return `cerrado los ${ES_WEEKDAY[date.getUTCDay()]}`;
+  const dow = date.getUTCDay();
+  const slot = hours.get(dow);
   const tm = String(r.time1 || "").match(/^(\d{1,2}):(\d{2})$/);
-  if (tm) {
-    const min = parseInt(tm[1], 10) * 60 + parseInt(tm[2], 10);
-    if (min < slot[0] || min >= slot[1]) return `a esa hora está cerrado (abre ${hm(slot[0])}-${hm(slot[1])})`;
-  }
+  const min = tm ? parseInt(tm[1], 10) * 60 + parseInt(tm[2], 10) : null;
+  // v52: outside Madrid a night that runs past midnight from the day before
+  // covers the small hours (slotOpenAt); in Madrid this reads as before.
+  if (!slot) return min !== null && slotOpenAt(hours, dow, min, wide) ? null : `cerrado los ${ES_WEEKDAY[dow]}`;
+  if (min !== null && !slotOpenAt(hours, dow, min, wide)) return `a esa hora está cerrado (abre ${hm(slot[0])}-${hm(slot[1])})`;
   return null;
 }
 
@@ -1179,7 +1405,7 @@ function v7Params(r: Record<string, unknown>, own: string, line: string): string
 // names the hour stored in proposed_time first, and never prints raw time1.
 function v3When(r: Record<string, unknown>): string {
   const d = requestDate(r);
-  const today = !!d && daysFromToday(d) === 0;
+  const today = !!d && daysFromToday(d, tzOf(r)) === 0;
   const f = d ? fechaEs(d) : "";
   const day = !d ? "día que mejor os venga" : today ? `${f.replace(/ de \S+$/, "")}, hoy mismo` : f;
   const h = horaPedida(r);
@@ -1218,6 +1444,12 @@ async function askOneStudio(r: Record<string, unknown>, c: Candidate, ask: { int
   if (STUDIO_OUTREACH_PAUSED) {
     console.log(`[dispatch] studio outreach is PAUSED, not asking ${c.business_name}`);
     return { ok: false, error: "studio outreach paused by Jordan" };
+  }
+  // v52: never in a market that is off, never in a language we have no ask in.
+  const mBlock = studioMarketBlock(r);
+  if (mBlock) {
+    console.log(`[dispatch] req=${r.id} not asking ${c.business_name}: ${mBlock}`);
+    return { ok: false, error: mBlock };
   }
   const ownService = String(ask.service || "").trim();
   const payloads = [`studio_confirm_${r.id}`, `studio_other_${r.id}`, `studio_no_${r.id}`];
@@ -1325,6 +1557,10 @@ async function sendStudioNote(to: string, text: string, short: string | NoteShor
     console.log(`[dispatch] studio outreach is PAUSED, not writing to ${to}`);
     return { how: "paused", ok: false, why: "studio outreach paused by Jordan" };
   }
+  // v52: nothing about a request in a market that is off, and nothing in a
+  // language we have no notes in. "skipped" leaves the row open for later.
+  const mBlock = studioMarketBlock(rq);
+  if (mBlock) return { how: "skipped", ok: false, why: mBlock };
   // v33: the automatic rule. Everything that writes to a studio comes through
   // here or through the send op, and both refuse a studio that is shut. The
   // check runs on a dry run too, so a dry run tells the truth about who would
@@ -1337,8 +1573,10 @@ async function sendStudioNote(to: string, text: string, short: string | NoteShor
   // before the request hours check, so a stand-down could reach the 160
   // studios with no hours on file at 23:00. A studio that wrote to us in the
   // last two hours is answered whatever the time (REPLY_GRACE_MS).
-  if (!withinSendingHours() && !(lastAt && Date.now() - lastAt < REPLY_GRACE_MS)) {
-    return { how: "skipped", ok: false, why: `outside ${OPEN_HOUR}:00-${CLOSE_HOUR}:00 Madrid` };
+  // v52: the night is the request's own city's.
+  const mk = marketFor(rq) ?? MADRID;
+  if (!withinSendingHours(mk) && !(lastAt && Date.now() - lastAt < REPLY_GRACE_MS)) {
+    return { how: "skipped", ok: false, why: outsideHours(mk) };
   }
   if (dry) return { how: "would send", ok: true };
   const openWindow = !!lastAt && (Date.now() - lastAt) < 23.5 * 3600e3;
@@ -1465,7 +1703,7 @@ async function emailPartner(partnerId: string, make: (studio: string) => { subje
 // A note that went out closes the row (never the winner's), so chase B does
 // not send the same studio a second, different "it ended".
 async function notifyStudios(requestId: number, make: (rq: Record<string, unknown>, row: Record<string, unknown>) => { text: string; short: string | NoteShort }, onlyIds?: string[], emailKind?: Ending) {
-  const reqRows = await sq(`whatsapp_requests?id=eq.${requestId}&select=${RQ_NOTE_COLS}`);
+  const reqRows = await sqMk(`whatsapp_requests?id=eq.${requestId}&select=${withMarketCol(RQ_NOTE_COLS)}`);
   const rq = (Array.isArray(reqRows) && reqRows[0] ? reqRows[0] : {}) as Record<string, unknown>;
   const only = Array.isArray(onlyIds) && onlyIds.length ? new Set(onlyIds.map(String)) : null;
   const rows = await sq(`request_dispatch?request_id=eq.${requestId}&outcome=in.(pending,accepted,won)&select=id,partner_id,phone,outcome,offered_time,channel`);
@@ -1475,8 +1713,10 @@ async function notifyStudios(requestId: number, make: (rq: Record<string, unknow
     const to = String(row.phone || "");
     let r: { how: string; ok: boolean; why?: string };
     if (!to && emailKind && String(row.channel || "") === "email") {
-      r = STUDIO_OUTREACH_PAUSED || !withinSendingHours()
-        ? { how: "skipped", ok: false, why: STUDIO_OUTREACH_PAUSED ? "studio outreach paused by Jordan" : "outside sending hours" }
+      // v52: the email is Spanish too, and never in a market that is off.
+      const mBlock = studioMarketBlock(rq);
+      r = STUDIO_OUTREACH_PAUSED || mBlock || !withinSendingHours(marketFor(rq) ?? MADRID)
+        ? { how: "skipped", ok: false, why: STUDIO_OUTREACH_PAUSED ? "studio outreach paused by Jordan" : mBlock || "outside sending hours" }
         : { how: "email", ok: await emailPartner(String(row.partner_id || ""), (studio) => standDownEmail(emailKind, rq, row, studio)) };
     } else {
       const t = make(rq, row);
@@ -1511,6 +1751,9 @@ async function chaseOpenAsks(dryRun: boolean): Promise<Record<string, unknown>> 
   // says why, so this only has to report it and leave the row alone for the
   // next run that falls inside that studio's own hours.
   const skipped: string[] = [];
+  // v52: rows on a request in a market that is off are not touched at all
+  // (not told, not closed, not marked won); they wait for the market.
+  const skippedMarket: string[] = [];
   const since = new Date(Date.now() - 72 * 3600e3).toISOString();
   const ripe = new Date(Date.now() - 45 * 60e3).toISOString();
 
@@ -1521,8 +1764,10 @@ async function chaseOpenAsks(dryRun: boolean): Promise<Record<string, unknown>> 
   // the slot. The PATCH below closes the row, so nobody is told twice.
   const deadRows = await sq(`request_dispatch?outcome=in.(pending,accepted)&created_at=gte.${since}&order=created_at.desc&limit=40&select=id,request_id,partner_id,phone,channel,offered_time`);
   for (const d of (Array.isArray(deadRows) ? deadRows : [])) {
-    const rq = (await sq(`whatsapp_requests?id=eq.${Number(d.request_id)}&select=${RQ_NOTE_COLS},stage,stage_note&limit=1`))[0];
+    const rq = (await sqMk(`whatsapp_requests?id=eq.${Number(d.request_id)}&select=${withMarketCol(`${RQ_NOTE_COLS},stage,stage_note`)}&limit=1`))[0];
     if (!rq || !["confirmed", "cancelled", "dismissed", "no_show"].includes(String(rq.stage || ""))) continue;
+    const mOff = marketBlock(rq);
+    if (mOff) { skippedMarket.push(`#${d.request_id} ${mOff}`); continue; }
     const covered = ["confirmed", "no_show"].includes(String(rq.stage || ""));
     // v48: the studio that won is never told another centre took it. Its row
     // is open when the booking was confirmed by a path other than the won op.
@@ -1537,8 +1782,9 @@ async function chaseOpenAsks(dryRun: boolean): Promise<Record<string, unknown>> 
     // v42: a studio with no WhatsApp that answered the offer email is told by
     // email, inside sending hours and never while outreach is paused.
     const byEmail = !to && String(d.channel || "") === "email";
+    const mBlock = studioMarketBlock(rq);
     const sent = byEmail
-      ? (STUDIO_OUTREACH_PAUSED || !withinSendingHours() ? { how: "skipped", ok: false, why: STUDIO_OUTREACH_PAUSED ? "studio outreach paused by Jordan" : "outside sending hours" }
+      ? (STUDIO_OUTREACH_PAUSED || mBlock || !withinSendingHours(marketFor(rq) ?? MADRID) ? { how: "skipped", ok: false, why: STUDIO_OUTREACH_PAUSED ? "studio outreach paused by Jordan" : mBlock || "outside sending hours" }
         : dryRun ? { how: "would email", ok: true } : { how: "email", ok: await emailPartner(String(d.partner_id || ""), (studio) => standDownEmail(kind, rq, d, studio)) })
       : to ? await sendStudioNote(to, note.text, note.short, rq, dryRun, d) : { how: "none", ok: false, why: "no number" };
     if (sent.how === "skipped" || sent.how === "paused") { skipped.push(`#${d.request_id} ${to} ${sent.why}`); continue; }
@@ -1549,9 +1795,11 @@ async function chaseOpenAsks(dryRun: boolean): Promise<Record<string, unknown>> 
   // A: they said yes, we never got an hour out of them.
   const yesRows = await sq(`request_dispatch?outcome=eq.accepted&offered_time=is.null&chased_at=is.null&created_at=gte.${since}&created_at=lte.${ripe}&order=created_at.desc&limit=20&select=id,request_id,partner_id,phone,quoted_price,offered_time`);
   for (const d of (Array.isArray(yesRows) ? yesRows : [])) {
-    const rq = (await sq(`whatsapp_requests?id=eq.${Number(d.request_id)}&select=${RQ_NOTE_COLS},stage,client_phone&limit=1`))[0];
+    const rq = (await sqMk(`whatsapp_requests?id=eq.${Number(d.request_id)}&select=${withMarketCol(`${RQ_NOTE_COLS},stage,client_phone`)}&limit=1`))[0];
     if (!rq || !["new", "dispatching", "studio_asked", "studio_replied", "bidding", "offered"].includes(String(rq.stage || ""))) continue;
     if (isTestCustomer(rq)) continue;
+    const mOff = marketBlock(rq);
+    if (mOff) { skippedMarket.push(`#${d.request_id} ${mOff}`); continue; }
     const to = digits(String(d.phone || ""));
     if (!to || JORDAN_NUMBERS.includes(to)) continue;
     // v48: the hour the ask printed is the hour their yes was to, so only the
@@ -1576,7 +1824,7 @@ async function chaseOpenAsks(dryRun: boolean): Promise<Record<string, unknown>> 
     if (!dryRun) await sq(`request_dispatch?id=eq.${d.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ chased_at: new Date().toISOString() }) });
     waiting.push(`#${d.request_id} ${name} ${to}`);
   }
-  return { chased_for_time: waiting, told_it_ended: closed, skipped_closed: skipped };
+  return { chased_for_time: waiting, told_it_ended: closed, skipped_closed: skipped, ...(skippedMarket.length ? { skipped_market: skippedMarket } : {}) };
 }
 
 // v17: two requests from the same person are the same booking when the four
@@ -1609,7 +1857,7 @@ async function standDownOthers(requestId: number, winnerPartnerId: string | null
   // template and never wrote back has no open window, so the plain text this
   // used to send died at Meta and they were left waiting on an answer that
   // never came.
-  const reqRows = await sq(`whatsapp_requests?id=eq.${requestId}&select=${RQ_NOTE_COLS}`);
+  const reqRows = await sqMk(`whatsapp_requests?id=eq.${requestId}&select=${withMarketCol(RQ_NOTE_COLS)}`);
   const rq = (Array.isArray(reqRows) && reqRows[0] ? reqRows[0] : {}) as Record<string, unknown>;
   let n = 0;
   for (const row of rows) {
@@ -1673,15 +1921,21 @@ function askedWhere(studios: Array<{ area: string | null; km: number | null }>, 
 async function dispatchOne(r: Record<string, unknown>, opts: { dryRun: boolean; fanout: number; cheapest: boolean; extra?: boolean; partnerIds?: string[]; quiet?: boolean; introIds?: string[]; serviceBy?: Record<string, string>; force?: boolean; askCap?: number }) {
   const requestId = Number(r.id);
   const area = String(r.area || "");
+  // v52: the request's own market: its clock, its phone shape, its studios.
+  // One we have no row for is never worked on (handleRequest stops it first).
+  const mcode = marketCode(r.market);
+  const mk0 = marketFor(r);
+  if (!mk0) return { requestId, sent: 0, reason: "unknown_market", why: `market ${mcode} is unknown`, keepClaim: true };
+  const mk = mk0;
   // v38: a request for a day that has already been and gone reaches nobody.
   // With relative words now anchored to when they were typed, an old "Hoy"
   // resolves to a past date instead of quietly becoming today, and a past date
   // is not something to ask a studio about. It is something to ask the customer
   // about.
   const reqD = requestDate(r);
-  const stale = !!reqD && reqD.getTime() < madridToday().getTime();
+  const stale = !!reqD && reqD.getTime() < todayFor(r).getTime();
   if (stale && !opts.extra && !opts.partnerIds?.length) {
-    const ymd = MADRID_YMD.format(reqD!);
+    const ymd = reqD!.toISOString().slice(0, 10);
     console.log(`[dispatch] req=${requestId} asked for ${ymd}, which has passed. Asking nobody.`);
     if (!opts.dryRun) {
       await sq(`whatsapp_requests?id=eq.${requestId}`, {
@@ -1726,7 +1980,7 @@ async function dispatchOne(r: Record<string, unknown>, opts: { dryRun: boolean; 
   // Today needs more doors knocked on, because most of them will not open in time.
   const reqDay = requestDate(r);
   const isSameDay = /^(today|hoy)$/i.test(String(r.day1 || "").trim())
-    || (!!reqDay && reqDay.getTime() === madridToday().getTime());
+    || (!!reqDay && reqDay.getTime() === todayFor(r).getTime());
   // v49: four at most in a wave, two in a second wave, four on the whole
   // request, whatever the caller asked for. Asks that never reached a studio
   // (send_failed) do not count.
@@ -1762,18 +2016,21 @@ async function dispatchOne(r: Record<string, unknown>, opts: { dryRun: boolean; 
     const ids = opts.partnerIds.map((x) => encodeURIComponent(x)).join(",");
     // v49: and never a studio that has opted out. dispatch_candidates leaves
     // them out already; a named list did not.
-    const rows = await sq(`partners?id=in.(${ids})&opted_out_at=is.null&select=id,business_name,neighbourhood,city,whatsapp,phone`);
+    const rows = await sqMk(`partners?id=in.(${ids})&opted_out_at=is.null&select=${withPartnerMarket("id,business_name,neighbourhood,city,whatsapp,phone")}`);
     // v49: in the order the list was given (the customer's own pick first),
     // not the order the database returned it in.
     const order = new Map(opts.partnerIds.map((x, i) => [String(x), i]));
-    candidates = (Array.isArray(rows) ? rows : []).map((p: any, i: number) => ({
+    // v52: a named studio from another market is never asked (a Madrid
+    // request never reaches a Manila studio, or the other way round), and
+    // its number is read the market's way (Madrid's exactly as toWa).
+    candidates = (Array.isArray(rows) ? rows : []).filter((p: any) => marketCode(p.market) === mcode).map((p: any, i: number) => ({
       id: String(p.id), business_name: String(p.business_name || ""), area: p.neighbourhood || p.city || null,
-      wa: toWa(String(p.whatsapp || p.phone || "")), km: null, rank: (order.get(String(p.id)) ?? i) + 1, widened: false, score: 0,
+      wa: normalisePhone(String(p.whatsapp || p.phone || ""), mk.countryCode), km: null, rank: (order.get(String(p.id)) ?? i) + 1, widened: false, score: 0,
     })).filter((c: Candidate) => c.wa.length >= 9 && !seen.has(c.id)).sort((a: Candidate, b: Candidate) => a.rank - b.rank);
     // v40: the studios the customer picked (offer-first) came from the same
     // ranking, so their distance is in it. Read only; nothing else changes.
     if (area && candidates.length) {
-      const near = await rpc("dispatch_candidates", { p_area: area, p_want: want || null, p_limit: 12 }) as Candidate[];
+      const near = await rpcMarket("dispatch_candidates", { p_area: area, p_want: want || null, p_limit: 12 }, mcode) as Candidate[];
       const kmById = new Map(near.map((x) => [String(x.id), x.km]));
       for (const c of candidates) if (kmById.has(c.id)) c.km = kmById.get(c.id) ?? null;
     }
@@ -1786,17 +2043,37 @@ async function dispatchOne(r: Record<string, unknown>, opts: { dryRun: boolean; 
     // v49: the whole pool every time (the most each function returns), because
     // resting, eligibility and closed hours can empty the top of the list.
     // planAsks trims to the width below.
+    // v52: p_market, so a Manila request never gets Madrid's studios.
     candidates = (opts.cheapest
-      ? await rpc("cheapest_candidates", { p_limit: 10 })
-      : await rpc("dispatch_candidates", { p_area: area || null, p_want: want || null, p_limit: 12 })) as Candidate[];
+      ? await rpcMarket("cheapest_candidates", { p_limit: 10 }, mcode)
+      : await rpcMarket("dispatch_candidates", { p_area: area || null, p_want: want || null, p_limit: 12 }, mcode)) as Candidate[];
     candidates = candidates.filter((c) => !seen.has(String(c.id)));
   }
   // v16: never ask a studio its own hours say is closed for that day or time.
   const skippedClosed: string[] = [];
   if (candidates.length) {
     const hids = candidates.map((c) => encodeURIComponent(c.id)).join(",");
-    const hrows = await sq(`partners?id=in.(${hids})&select=id,opening_hours`);
-    const hoursById = new Map<string, unknown>((Array.isArray(hrows) ? hrows : []).map((p: any) => [String(p.id), p.opening_hours]));
+    const hrows = await sqMk(`partners?id=in.(${hids})&select=${withPartnerMarket("id,opening_hours")}`);
+    // v52 review (30 Nov): hours we could not read are not "no hours on
+    // file". Until v51 a failed read left every studio unchecked, so a closed
+    // one was asked (the Studio hours rule). Nobody is asked now; the claim
+    // is handed back and the sweep tries again in 20 minutes, as when the
+    // resting check cannot be read.
+    if (!Array.isArray(hrows)) {
+      console.log(`[dispatch] req=${requestId} not sent: the studios' opening hours could not be read`);
+      return { requestId, sent: 0, reason: "recheck_failed", why: "the studios' opening hours could not be read", dryRun: opts.dryRun, skippedClosed: candidates.map((c) => `${c.business_name} (hours unreadable)`) };
+    }
+    const hoursById = new Map<string, unknown>(hrows.map((p: any) => [String(p.id), p.opening_hours]));
+    // v52: and never one from another market, whatever a candidate function
+    // returned (a studio with no row here counts as Madrid's, as before).
+    if (MK_COLS.partners) {
+      const mkById = new Map<string, string>(hrows.map((p: any) => [String(p.id), marketCode(p.market)]));
+      candidates = candidates.filter((c) => {
+        const pm = mkById.get(String(c.id)) ?? "mad";
+        if (pm !== mcode) console.log(`[dispatch] req=${requestId} skip ${c.business_name}: market ${pm}, the request is ${mcode}`);
+        return pm === mcode;
+      });
+    }
     candidates = candidates.filter((c) => {
       const why = closedReason(hoursById.get(String(c.id)), r);
       if (why) { skippedClosed.push(`${c.business_name} (${why})`); console.log(`[dispatch] req=${requestId} skip ${c.business_name}: ${why}`); }
@@ -1878,6 +2155,8 @@ async function dispatchOne(r: Record<string, unknown>, opts: { dryRun: boolean; 
   if (opts.dryRun) {
     return {
       requestId, sent: 0, dryRun: true, testCustomer, sameDay: isSameDay, fanout, skippedClosed, skippedResting, skippedNoYes, askedResting: askedResting.map(({ name, why }) => ({ name, why })),
+      // v52: said only for a market other than Madrid, so Madrid's dry run reads as before.
+      ...(mcode !== "mad" ? { market: mcode, marketEnabled: mk.enabled, studioBlock: studioMarketBlock(r) } : {}),
       requestDate: requestDate(r)?.toISOString().slice(0, 10) || null,
       candidates: candidates.map((c) => ({ name: c.business_name, area: c.area, km: c.km, wa: c.wa, widened: c.widened, score: c.score, saidYesBefore: !!restInfoById.get(String(c.id))?.yesEver, broughtBack: !!restInfoById.get(String(c.id))?.unrested, last5: restInfoById.get(String(c.id))?.last || [] })),
     };
@@ -1960,7 +2239,7 @@ async function dispatchOne(r: Record<string, unknown>, opts: { dryRun: boolean; 
       const cr = await sq(`partners?id=in.(${askedIds.map(encodeURIComponent).join(",")})&call_ok=is.true&select=id,opening_hours`);
       const hour = horaPedida(r);
       const callIds = (Array.isArray(cr) ? cr : [])
-        .filter((p: any) => !closedNowReason(p.opening_hours) && !closedReason(p.opening_hours, { ...r, time1: hour }))
+        .filter((p: any) => !closedNowReason(p.opening_hours, mk.tz, wideHours(mcode)) && !closedReason(p.opening_hours, { ...r, time1: hour }))
         .map((p: any) => String(p.id));
       if (!callIds.length) return;
       const cres = await fetch(`${SUPABASE_URL}/functions/v1/studio-calls`, {
@@ -2069,6 +2348,9 @@ async function handleRequest(req: Request): Promise<Response> {
   if (key !== OPS_KEY && !auth.includes(svc())) {
     return new Response("forbidden", { status: 403 });
   }
+  // v52: the markets, read once for this invocation (Madrid alone, as
+  // before, when the table is not there).
+  await loadMarketState();
 
   // v29: a widen deliberately goes wider than the first wave. The first four
   // are the best match; the second wave is the rest of the panel that is open.
@@ -2120,6 +2402,8 @@ async function handleRequest(req: Request): Promise<Response> {
     const n = body.notify as { request_id?: number; text?: string; short?: string; partner_ids?: string[] };
     if (!n.request_id || !n.text) return new Response(JSON.stringify({ error: "notify.request_id and notify.text required" }), { status: 200, headers: { "Content-Type": "application/json" } });
     if (!String(n.short || "").trim()) return new Response(JSON.stringify({ error: "notify.short required" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    const off = await requestMarketGate(n.request_id);
+    if (off) return new Response(JSON.stringify({ ok: false, reason: off }), { status: 200, headers: { "Content-Type": "application/json" } });
     const out = await notifyStudios(Number(n.request_id), () => ({ text: String(n.text), short: String(n.short) }), n.partner_ids);
     return new Response(JSON.stringify({ ok: true, notified: out }, null, 2), { status: 200, headers: { "Content-Type": "application/json" } });
   }
@@ -2130,6 +2414,10 @@ async function handleRequest(req: Request): Promise<Response> {
     const to = toWa(String(c.phone || ""));
     if (!to || !c.text) return new Response(JSON.stringify({ error: "send.phone and send.text required" }), { status: 200, headers: { "Content-Type": "application/json" } });
     if (isTestPhone(to)) return new Response(JSON.stringify({ ok: false, reason: "test number" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    // v52: never to a studio in a market that is off.
+    const sm = await studioMarketOf(to);
+    const smOff = sm ? marketBlock(sm) : null;
+    if (smOff) return new Response(JSON.stringify({ ok: false, reason: smOff }), { status: 200, headers: { "Content-Type": "application/json" } });
     const prior = await sq(`wa_messages?phone=eq.${to}&direction=eq.in&limit=1&select=id`);
     if (!Array.isArray(prior) || !prior.length) return new Response(JSON.stringify({ ok: false, reason: "number never wrote to the bot" }), { status: 200, headers: { "Content-Type": "application/json" } });
     const shut = await studioShutNow(to);
@@ -2158,14 +2446,24 @@ async function handleRequest(req: Request): Promise<Response> {
     const to = toWa(String(n.phone || ""));
     const json = (o: Record<string, unknown>) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
     if (!to || !n.text) return json({ ok: false, how: "none", why: "studio_note.phone and studio_note.text required" });
-    if (!withinSendingHours()) return json({ ok: false, how: "hours", why: `outside ${OPEN_HOUR}:00-${CLOSE_HOUR}:00 Madrid` });
-    const reqRows = n.request_id ? await sq(`whatsapp_requests?id=eq.${Number(n.request_id)}&select=${RQ_NOTE_COLS}`) : [];
+    const reqRows = n.request_id ? await sqMk(`whatsapp_requests?id=eq.${Number(n.request_id)}&select=${withMarketCol(RQ_NOTE_COLS)}`) : [];
     const rq0 = (Array.isArray(reqRows) && reqRows[0] ? reqRows[0] : {}) as Record<string, unknown>;
+    // v52: the request's market, or with no request the studio's own: its
+    // sending hours, and nothing at all in a market that is off.
+    const sm = rq0.id ? null : await studioMarketOf(to);
+    const mrow = rq0.id ? rq0 : (sm ?? {});
+    const nmk = marketFor(mrow) ?? MADRID;
+    if (!withinSendingHours(nmk)) return json({ ok: false, how: "hours", why: outsideHours(nmk) });
+    // A studio whose market could not be read is "skipped" (wa-bot queues it
+    // and tries again), never guessed to be Madrid's.
+    if (sm && sm.market === "?") return json({ ok: false, how: "skipped", why: "the studio's market could not be read" });
+    const nOff = studioMarketBlock(mrow);
+    if (nOff) return json({ ok: false, how: "market", why: nOff });
     // v48: a booking made on a studio's own page has no request row
     // (cancel-booking, notify-studio), so the caller passes the client's first
     // name and the day ("el lunes 19 de octubre") itself. Without them the
     // template read "el masaje de nuestro cliente a las 15:30".
-    const rq = rq0.id ? rq0 : { ...rq0, first_name: String(n.first_name || ""), day1: String(n.day || "") };
+    const rq = rq0.id ? rq0 : { ...rq0, first_name: String(n.first_name || ""), day1: String(n.day || ""), ...(sm ? { market: sm.market } : {}) };
     // v48: the template names the hour this studio was dealing with: the time
     // wa-bot passes, else the hour it offered, else the hour it was asked.
     // n.time used to stand in for confirmed_time, and with neither the
@@ -2178,6 +2476,8 @@ async function handleRequest(req: Request): Promise<Response> {
   if (body.customer_text && typeof body.customer_text === "object") {
     const c = body.customer_text as { request_id?: number; text?: string };
     if (!c.request_id || !c.text) return new Response(JSON.stringify({ error: "customer_text.request_id and text required" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    const off = await requestMarketGate(c.request_id);
+    if (off) return new Response(JSON.stringify({ ok: false, reason: off }), { status: 200, headers: { "Content-Type": "application/json" } });
     const reqRows = await sq(`whatsapp_requests?id=eq.${Number(c.request_id)}&select=id,client_phone,first_name,contact_email,last_name`);
     const rq = Array.isArray(reqRows) && reqRows[0] ? reqRows[0] : null;
     if (!rq || isTestCustomer(rq)) return new Response(JSON.stringify({ ok: false, reason: "no request or test customer" }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -2189,6 +2489,8 @@ async function handleRequest(req: Request): Promise<Response> {
   if (body.won && typeof body.won === "object") {
     const w = body.won as { request_id?: number; partner_id?: string };
     if (!w.request_id) return new Response(JSON.stringify({ error: "won.request_id required" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    const off = await requestMarketGate(w.request_id);
+    if (off) return new Response(JSON.stringify({ ok: false, reason: off }), { status: 200, headers: { "Content-Type": "application/json" } });
     const stoodDown = await standDownOthers(Number(w.request_id), w.partner_id || null);
     if (w.partner_id) {
       await sq(`request_dispatch?request_id=eq.${w.request_id}&partner_id=eq.${w.partner_id}`, {
@@ -2212,17 +2514,22 @@ async function handleRequest(req: Request): Promise<Response> {
     const k = body.reask as { request_id?: number; partner_id?: string; row?: string };
     const json = (o: Record<string, unknown>) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
     if (!k.request_id || !k.partner_id) return json({ ok: false, reason: "reask.request_id and reask.partner_id required" });
-    if (!withinSendingHours()) return json({ ok: false, reason: `outside ${OPEN_HOUR}:00-${CLOSE_HOUR}:00 Madrid` });
     const rqs = await sq(`whatsapp_requests?id=eq.${Number(k.request_id)}&select=*`);
     const r = (Array.isArray(rqs) && rqs[0] ? rqs[0] : null) as Record<string, unknown> | null;
+    // v52: the request's own sending hours, and never a market that is off.
+    const rmk = marketFor(r) ?? MADRID;
+    if (!withinSendingHours(rmk)) return json({ ok: false, reason: outsideHours(rmk) });
     if (!r || !["studio_asked", "studio_replied", "offered", "bidding"].includes(String(r.stage || ""))) return json({ ok: false, reason: "request not open" });
+    const rOff = studioMarketBlock(r);
+    if (rOff) return json({ ok: false, reason: rOff });
     const pid = String(k.partner_id).replace(/[^a-fA-F0-9-]/g, "");
     const rows = await sq(`request_dispatch?request_id=eq.${Number(k.request_id)}&partner_id=eq.${pid}&select=id,outcome&limit=1`);
     const row = (Array.isArray(rows) && rows[0] ? rows[0] : null) as Record<string, unknown> | null;
     if (!row || row.outcome !== "expired" || (k.row && String(row.id) !== String(k.row))) return json({ ok: false, reason: "no lapsed row for this studio" });
-    const ps = await sq(`partners?id=eq.${pid}&opted_out_at=is.null&select=id,business_name,neighbourhood,city,whatsapp,phone,opening_hours`);
+    const ps = await sqMk(`partners?id=eq.${pid}&opted_out_at=is.null&select=${withPartnerMarket("id,business_name,neighbourhood,city,whatsapp,phone,opening_hours")}`);
     const p = (Array.isArray(ps) && ps[0] ? ps[0] : null) as Record<string, unknown> | null;
-    const wa = p ? toWa(String(p.whatsapp || p.phone || "")) : "";
+    if (p && marketCode(p.market) !== marketCode(r.market)) return json({ ok: false, reason: "studio is in another market" });
+    const wa = p ? normalisePhone(String(p.whatsapp || p.phone || ""), rmk.countryCode) : "";
     if (!p || wa.length < 9) return json({ ok: false, reason: "studio has no WhatsApp" });
     if (isTestCustomer(r) && !/\b(test|prueba)\b/i.test(String(p.business_name || ""))) return json({ ok: false, reason: "test customer, real studio" });
     const shut = closedReason(p.opening_hours, r);
@@ -2243,7 +2550,10 @@ async function handleRequest(req: Request): Promise<Response> {
     return json({ ok: true, studio: c.business_name });
   }
 
-  if (!dryRun && !force && !withinSendingHours()) {
+  // v52: each market has its own sending hours. While every market that is
+  // on is outside them nothing goes out (Madrid alone: exactly as before);
+  // otherwise each request is checked against its own city below.
+  if (!dryRun && !force && ![...MARKETS.values()].some((m) => m.enabled && withinSendingHours(m))) {
     console.log(`[dispatch] outside sending hours (Madrid ${madridHour()}:00), deferring`);
     return new Response(JSON.stringify({ ok: true, deferred: true, madrid_hour: madridHour() }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
@@ -2257,7 +2567,8 @@ async function handleRequest(req: Request): Promise<Response> {
     // Unassigned = partner_id null. Not keyed on stage: the legacy notify
     // trigger used to flip new requests to studio_asked, which hid them from
     // this sweep for good (request #44, 3 Sept).
-    requests = await sq(`whatsapp_requests?dispatched_at=is.null&partner_id=is.null&stage=in.(new,dispatching,studio_asked)&created_at=gte.${since}&order=id.desc&limit=10&select=*`);
+    // v52: only markets that are on (sqEnabled).
+    requests = await sqEnabled(`whatsapp_requests?dispatched_at=is.null&partner_id=is.null&stage=in.(new,dispatching,studio_asked)&created_at=gte.${since}&order=id.desc&limit=10&select=*`);
   } else if (body.chase === true) {
     // v31: ops-only. Runs on its own cron inside studio hours.
     const out = await chaseOpenAsks(dryRun);
@@ -2274,9 +2585,13 @@ async function handleRequest(req: Request): Promise<Response> {
     // it anyway and it would only spend more goodwill.
     const cutoff = new Date(Date.now() - WIDEN_AFTER_MS).toISOString();
     const floor = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
-    const cand = await sq(`whatsapp_requests?dispatched_at=lte.${cutoff}&dispatched_at=gte.${floor}&widened_at=is.null&partner_id=is.null&dispatch_count=gt.0&stage=in.(new,dispatching,studio_asked,studio_replied)&order=id.desc&limit=10&select=*`);
+    const cand = await sqEnabled(`whatsapp_requests?dispatched_at=lte.${cutoff}&dispatched_at=gte.${floor}&widened_at=is.null&partner_id=is.null&dispatch_count=gt.0&stage=in.(new,dispatching,studio_asked,studio_replied)&order=id.desc&limit=10&select=*`);
     const open: Record<string, unknown>[] = [];
     for (const r of (Array.isArray(cand) ? cand : [])) {
+      // v52: a market that is off, or outside its own sending hours, is not
+      // marked widened: it keeps its one widen for later.
+      const wmk = marketFor(r);
+      if (!wmk || !wmk.enabled || (!dryRun && !force && !withinSendingHours(wmk))) continue;
       const live = await sq(`request_dispatch?request_id=eq.${Number(r.id)}&or=(offered_time.not.is.null,outcome.eq.won)&limit=1&select=id`);
       if (Array.isArray(live) && live.length) {
         console.log(`[dispatch] widen skipped #${r.id}: a studio has already offered a time`);
@@ -2298,12 +2613,31 @@ async function handleRequest(req: Request): Promise<Response> {
   if (!Array.isArray(requests) || !requests.length) {
     return new Response(JSON.stringify({ ok: true, handled: 0 }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
+  // v52: one request outside its own city's sending hours (while another
+  // market's are open) answers the way a deferred call always has, so
+  // wa-bot's dispatchAndTell still reads out.deferred. Madrid's is the same
+  // body as before; another city's says which, and its hour.
+  if (body.request_id && !dryRun && !force && requests.length === 1) {
+    const m1 = marketFor(requests[0]);
+    if (m1 && m1.enabled && !withinSendingHours(m1)) {
+      console.log(`[dispatch] req=${requests[0].id} outside sending hours (${sendingHoursText(m1)}), deferring`);
+      return new Response(JSON.stringify({ ok: true, deferred: true, madrid_hour: madridHour(), ...(m1.code !== "mad" ? { market: m1.code, market_hour: cityClock(m1.tz).hour } : {}) }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+  }
 
   const results = [];
   // v35 (22 Sept): requests this run claimed, so a run that ends up sending
   // nothing can hand the request back to the sweep instead of burying it.
   const claimed = new Set<number>();
   for (const r of requests) {
+    // v52: before anything is claimed or written. A market that is off (or
+    // unknown) is not touched, though a dry run of one Jordan names still
+    // shows what would happen. One outside its own sending hours waits,
+    // unclaimed, for the next sweep.
+    const rmk = marketFor(r);
+    const rOff = marketBlock(r);
+    if (rOff && !(dryRun && rmk)) { results.push({ requestId: r.id, skipped: rOff }); continue; }
+    if (!dryRun && !force && rmk && !withinSendingHours(rmk)) { results.push({ requestId: r.id, skipped: outsideHours(rmk), deferred: true }); continue; }
     // v35: this guard used to be a plain read of dispatched_at, which is only
     // written once every studio has already been messaged. Two invocations of
     // the same request therefore both read null, both passed, and both sent the

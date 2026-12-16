@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- The booking homepage and explicit booking links open /reserve
-         before the app bundle loads. The studio map stays at /studios.
+    <!-- One front door: "/", "/start", "/book" and "/booking" open the request
+         flow at /reserve (public/go.html) before the 2 MB bundle loads.
          KEEP IN SYNC with requestFlowTarget() in src/lib/requestFlowRedirect.ts,
          which applies the same rules to client-side navigations. ES5 only. -->
     <script>
@@ -25,7 +25,7 @@
             // Supabase sign-in links land on "/": leave them to Login.
             if (/access_token|refresh_token|error_description|type=(signup|magiclink|recovery|invite)/.test(l.hash)) return;
             if (q.has('code') || q.has('token') || q.has('token_hash') || q.has('error')) return;
-            // Do not send signed-in visitors into the request flow automatically.
+            // A signed-in visitor keeps Login, which forwards them on.
             for (var i = 0; i < localStorage.length; i++) {
               if (/^sb-.*-auth-token$/.test(localStorage.key(i) || '')) return;
             }
@@ -33,7 +33,7 @@
           // A valid src wins ("IG" and "ig_bio" count as "ig" and "ig-bio");
           // a missing or invalid one becomes where the visitor landed.
           var s = (q.get('src') || '').toLowerCase().replace(/_/g, '-');
-          if (!/^[a-z0-9-]{1,20}$/.test(s)) s = (q.get('gclid') || q.get('gbraid') || q.get('wbraid') || q.get('gad_source')) ? 'google' : mapped;
+          if (!/^[a-z0-9-]{1,20}$/.test(s)) s = (q.get('gclid') || q.get('gbraid') || q.get('wbraid')) ? 'google' : mapped;
           q.set('src', s);
           // After the hop document.referrer is our own "/", so the real one
           // and the landing path travel in sessionStorage (go.html reads and

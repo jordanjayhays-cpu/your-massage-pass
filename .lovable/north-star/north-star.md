@@ -6,4 +6,4 @@ People in Madrid get the massage they wanted, at a studio that suits them.
 
 ## Metric
 
-Massage bookings confirmed by a studio each week
+Massage bookings confirmed by both taps (studio and customer) each week

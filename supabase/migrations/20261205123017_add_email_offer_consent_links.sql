@@ -1,6 +1,20 @@
+-- 20261205123017_add_email_offer_consent_links.sql
+--
+-- ALREADY APPLIED LIVE by another agent (ChatGPT/Codex, Dec 2026) on Supabase
+-- project jglftdstrowwckwqmpue, as migration version 20261205123017 "add_email_offer_consent_links".
+-- RECORDED here, word for word from supabase_migrations.schema_migrations
+-- (statements[1]), only so the repo matches the live database.
+-- DO NOT RE-APPLY. Everything below the line is the live statement as stored.
+--
+-- Retired (15 Dec audit K6): public.mc_email_offer_invites (and mc_record_email_offer_choice) belongs to a duplicate email-offers
+-- stack that the Kelly-rule tools (marketing_status, canMarket, unsubscribe,
+-- the founder dashboard) never read. It stays live until Jordan's yes of
+-- 16 Dec to remove it, after the homepage fix is live. See
+-- docs/retired-email-offers.md.
+-- ---------------------------------------------------------------------------
 -- Review/deploy separately. No writes to bookings, marketing_optins, existing
 -- preferences, or messaging jobs. There is deliberately no public RLS policy.
-begin;
+
 create table public.mc_email_offer_invites (
   email text primary key check (length(email) between 5 and 254 and email=lower(btrim(email))),
   yes_digest text not null unique check (yes_digest ~ '^[0-9a-f]{64}$'),
@@ -44,4 +58,3 @@ end;
 $$;
 revoke all on function public.mc_record_email_offer_choice(text, text) from public, anon, authenticated;
 grant execute on function public.mc_record_email_offer_choice(text, text) to service_role;
-commit;

@@ -194,6 +194,139 @@ async function handleVoice(mediaId: string, from: string): Promise<{ path: strin
   return { path, transcript };
 }
 
+// ---- v223 (28 Nov 2026): studio photos (start) ----
+// v223 (28 Nov): a studio's photo is read, the way its voice notes are heard.
+// VERDE Masajes sent "Hola buenas tardes", a photo, then "Abrimos martes a
+// domingo", and the bot answered the photo with "Por aquí no puedo abrir fotos
+// ni audios" (Jordan: "never respond like this", "i thought we already had a
+// way for you to read this"). The photo is saved where voice notes are
+// (wa-media, opened by the same signed ?media= link) and read by the model the
+// voice fallback already uses (OpenRouter, TRANSCRIBE_MODEL_OR or Gemini
+// Flash-Lite). What it reads goes to Jordan on the photo card, never on as
+// the studio's reply (review, 28 Nov): a model's reading of a price list
+// ("21% IVA incluido"), a promo flyer or an agenda is not the studio's
+// written word, and as text it became a discount, an offered time, a quoted
+// price or an away message. Only the caption, the studio's own words, goes on
+// as a typed reply (handler). Only a partner's photo is read: a customer's is
+// never downloaded or sent to a model. IMAGE_READ in app_secrets: "off" stops
+// the model call (the photo is still saved and Jordan still gets the card);
+// anything else, or nothing, is on.
+const IMAGE_MIMES: Record<string, string> = { "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp" };
+const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+const IMAGE_READ_MAX = 1500;
+const IMAGE_READ_PROMPT = "This image was sent on WhatsApp by a massage studio in Madrid, in reply to a booking request. Return the text visible in it verbatim, in its original language. If it is a price list, a menu or a schedule, give every time, duration and price it shows. Return only that, with no comments of your own. If nothing in it is readable, return nothing.";
+// What the model says when it read nothing, in the words models use for it.
+// The whole answer only: "None of us is free at 18:00, at 19:00 yes" is kept.
+const IMAGE_NOTHING_RE = /^[\s\[("'*_.]*(nothing( (is )?readable)?|none|empty|n\/a|no (readable |visible )?text( (is )?(visible|readable|found))?|(there is|the image (contains|has)) no (readable |visible )?text|i (cannot|can't|can not) (read|see) any text|sin texto|no hay texto( legible)?)( in (this|the) (image|photo))?[\s\])"'*_.!]*$/i;
+// A photo we can read: an image, or a document that is one (its caption too).
+function inboundImage(msg: any): { id: string; mime: string; caption: string } | null {
+  const doc = msg?.type === "document" && /^image\//i.test(String(msg?.document?.mime_type || "")) ? msg.document : null;
+  const m = msg?.type === "image" ? msg.image : doc;
+  return m && m.id ? { id: String(m.id), mime: String(m.mime_type || "image/jpeg"), caption: String(m.caption || "").trim() } : null;
+}
+// The model's answer as the studio's words: no code fences, and nothing at all
+// for "no text".
+function cleanImageRead(out: unknown): string {
+  const t = String(out ?? "").replace(/^\s*```[a-z]*\s*/i, "").replace(/\s*```\s*$/, "").trim();
+  if (!t || IMAGE_NOTHING_RE.test(t)) return "";
+  return t.slice(0, IMAGE_READ_MAX);
+}
+// The model call, shared by readImage and ops "read_image_test". Never throws;
+// any failure is "".
+async function visionRead(bytes: Uint8Array, mime: string): Promise<string> {
+  try {
+    if (!bytes.length || bytes.length > IMAGE_MAX_BYTES || !IMAGE_MIMES[mime]) return "";
+    if ((await appSecret("IMAGE_READ")).toLowerCase() === "off") return "";
+    const orKey = await appSecret("OPENROUTER_API_KEY");
+    if (!orKey) return "";
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const t = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST", signal: AbortSignal.timeout(20000),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${orKey}`, "HTTP-Referer": "https://book.massageclub.io", "X-Title": "Massage Club bot" },
+      body: JSON.stringify({ model: (await appSecret("TRANSCRIBE_MODEL_OR")) || "google/gemini-2.5-flash-lite", temperature: 0, max_tokens: 1000, messages: [{ role: "user", content: [
+        { type: "text", text: IMAGE_READ_PROMPT },
+        { type: "image_url", image_url: { url: `data:${mime};base64,${btoa(bin)}` } },
+      ] }] }),
+    });
+    const j = await t.json().catch(() => ({}));
+    if (!t.ok) { console.log("[wa] openrouter image read failed", t.status, JSON.stringify(j).slice(0, 200)); return ""; }
+    return cleanImageRead(j?.choices?.[0]?.message?.content);
+  } catch (e) { console.log("[wa] image read failed", String(e)); return ""; }
+}
+// handleVoice's pattern for a photo: Graph media id, its url, the bytes with
+// the WhatsApp token, saved to wa-media, then read. Never throws.
+async function readImage(mediaId: string, from: string, mimeHint = ""): Promise<{ path: string | null; text: string }> {
+  let path: string | null = null, text = "";
+  try {
+    const meta = await (await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(mediaId)}`, { headers: { Authorization: `Bearer ${WA_TOKEN}` } })).json().catch(() => ({}));
+    if (!meta?.url || Number(meta.file_size || 0) > IMAGE_MAX_BYTES) return { path, text };
+    const mime = String(meta.mime_type || mimeHint || "image/jpeg").split(";")[0].trim().toLowerCase();
+    const ext = IMAGE_MIMES[mime];
+    if (!ext) return { path, text };
+    const img = await fetch(String(meta.url), { headers: { Authorization: `Bearer ${WA_TOKEN}` } });
+    if (!img.ok) return { path, text };
+    const bytes = new Uint8Array(await img.arrayBuffer());
+    if (!bytes.length || bytes.length > IMAGE_MAX_BYTES) return { path, text };
+    const p = `${digitsOf(from)}/${Date.now()}.${ext}`;
+    const up = await fetch(`${SUPABASE_URL}/storage/v1/object/wa-media/${p}`, { method: "POST", headers: { ...H(), "Content-Type": mime, "x-upsert": "true" }, body: bytes });
+    if (up.ok) path = p; else console.log("[wa] photo upload failed", up.status, (await up.text()).slice(0, 200));
+    text = await visionRead(bytes, mime);
+  } catch (e) { console.log("[wa] photo failed", String(e)); }
+  return { path, text };
+}
+// An ask of ours this studio has not closed, from the last 48 hours.
+async function studioHasOpenAsk(from: string): Promise<boolean> {
+  const rows = await fetch(`${SUPABASE_URL}/rest/v1/request_dispatch?phone=eq.${digitsOf(from)}&outcome=in.(pending,accepted)&created_at=gte.${new Date(Date.now() - 48 * 3600e3).toISOString()}&limit=1&select=id`, { headers: H() }).then((r) => r.json()).catch(() => []);
+  return Array.isArray(rows) && rows.length > 0;
+}
+// A studio's photo (read or not), or a sticker, video, file or voice note the
+// bot could not read. Nothing goes back to the studio about it (no "no puedo
+// abrir fotos"); Jordan gets the card, with what was read in a photo (read)
+// and the link to the media when it was saved, and a WhatsApp alert. Nothing
+// read in a photo is acted on. A caption went on as a typed reply before this.
+// The alert is one 300-character template blank that ends in the reply link
+// (notifyJordanWa), so the studio's name gives way, never the media link. No
+// alert for a sticker (the card is enough), and at most one per studio in 10
+// minutes (an album is one webhook per photo; each still gets its card). A
+// check that fails lets the alert through.
+// Merge of main (16 Dec): main's STUDIO MEDIA card wording (24 Nov review,
+// studioMediaPara) is carried here. The media came to the bot number, which no
+// phone app opens, so nothing tells Jordan to "open the chat on WhatsApp" to
+// see it: media that was not saved says so, and that the way to learn what it
+// says is to reply as the bot and ask them to write it. A voice note or photo
+// that was saved opens from the card's link.
+async function studioMediaUnread(from: string, partner: { id: string; business_name: string }, type: string, path: string | null, asked: boolean, read = "", caption = ""): Promise<void> {
+  const what = ({ image: "photo", audio: "voice note", document: "file", contacts: "contact card", unsupported: "poll or view-once message", order: "catalogue order" } as Record<string, string>)[type] || type;
+  const link = path ? `${SUPABASE_URL}/functions/v1/wa-bot?media=${encodeURIComponent(path)}&sig=${await replySig(digitsOf(from))}` : "";
+  const cap = String(caption || "").trim();
+  await founderCard(read ? `📷 ${partner.business_name} sent a photo` : `📎 ${partner.business_name} sent a ${what}`, {
+    badge: read ? "STUDIO PHOTO" : "STUDIO MEDIA",
+    title: read ? `${partner.business_name} sent a photo: what the bot read in it is below` : `${partner.business_name} sent a ${what} the bot could not read`,
+    paras: [
+      `${asked ? "They have an open request from us, so it may be their answer (a time or a price)." : "They have no open request from us."} ${cap ? `Their caption was handled as a typed message: "${cap.slice(0, 200)}".` : "Nothing was said back to them."}`,
+      read ? "Nothing read in the photo was acted on: no time, price or discount from it goes to a customer, and it is not the studio's yes. If it answers our ask, reply to the studio below." : "",
+      link ? "" : "The bot cannot open it, and the bot number has no phone app to see it in. To know what it says, reply as the bot below and ask them to write it as text.",
+    ],
+    quote: read,
+    links: link ? [{ href: link, label: `Open the ${what}`, primary: true }] : [],
+    waNum: from, waLabel: "Open the chat", prefill: "Hola, soy Jordan, de Massage Club. ",
+  }).catch(() => {});
+  if (type === "sticker") return;
+  const since = new Date(Date.now() - 10 * 60e3).toISOString();
+  const recent = await fetch(`${SUPABASE_URL}/rest/v1/funnel_events?phone=eq.${digitsOf(from)}&event=eq.studio_media_alert&created_at=gte.${since}&select=id&limit=1`, { headers: H() }).then((r) => r.json()).catch(() => []);
+  if (Array.isArray(recent) && recent.length) return;
+  await logEvent(from, "studio_media_alert", { type, read: !!read });
+  const tail = read ? `: photo read, no action${cap ? "" : ", no reply"}.` : `: ${what} not read${cap ? "" : ", no reply sent"}.`;
+  let name = partner.business_name || "+" + digitsOf(from);
+  if (link) {
+    const room = 300 - ` Reply as the bot: ${await replyUrl(from)}`.length - link.length - 1 - tail.length;
+    if (name.length > room) name = name.slice(0, Math.max(1, room - 1)) + "…";
+  }
+  await notifyJordanWa(`${name}${tail}${link ? " " + link : " The bot number has no phone app to see it in: ask them to write it."}`, from).catch(() => {});
+}
+// ---- v223: studio photos (end) ----
+
 // Funnel instrumentation: one row per step so conversion is measurable.
 async function logEvent(phone: string, event: string, meta: Record<string, unknown> = {}) {
   try {
@@ -1781,6 +1914,12 @@ function replyHtml(o: { phone: string; name: string; thread: Array<{ dir: string
       body = vn[2] ? `🎤 ${vn[2]}` : "🎤 Voice note (not transcribed yet)";
       if (vn[1] && o.mediaSig) player = `<audio controls preload="none" style="display:block;width:100%;margin-top:6px" src="${SUPABASE_URL}/functions/v1/wa-bot?media=${encodeURIComponent(vn[1])}&sig=${o.mediaSig}"></audio>`;
     }
+    // v223 (28 Nov): a studio's saved photo shows here, with what was read in it.
+    const ph = them && !vn && /^\[photo(?: ([0-9]+\/[0-9]+\.(?:jpg|png|webp)))?\]\s*([\s\S]*)$/.exec(body);
+    if (ph) {
+      body = ph[2] ? `📷 ${ph[2]}` : "📷 Photo (nothing read in it)";
+      if (ph[1] && o.mediaSig) { const src = `${SUPABASE_URL}/functions/v1/wa-bot?media=${encodeURIComponent(ph[1])}&sig=${o.mediaSig}`; player = `<a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="" loading="lazy" style="display:block;max-width:100%;max-height:320px;margin-top:6px;border-radius:8px"></a>`; }
+    }
     const tap = them && /^\[tap: ?([^\]]*)\]$/.exec(body);
     if (tap) body = tap[1] ? `Tapped: ${tap[1].replace(/_/g, " ")}` : "Sent a voice note or media";
     const day = m.at ? madridDay(m.at) : "";
@@ -2030,6 +2169,10 @@ async function inboxPage(url: URL): Promise<Response> {
   const shown = items.filter((i) => (tab === "studios") === i.studio);
   const tidy = (b: string) => {
     let t = b.replace(/\s*\[via ad\]$/, "");
+    // v223 review (28 Nov): a studio's photo row, without its storage path
+    // (before the template rule, which reads a bare "[photo]" as a template).
+    const ph = /^\[photo(?: [^\]\s]*)?\]\s*([\s\S]*)$/.exec(t);
+    if (ph) return ph[1] ? `📷 ${ph[1]}` : "📷 Photo";
     // Templates are logged as "[template name/lang] ..." or "[name] ...".
     const tm = /^\[(?:template )?([a-z0-9_]+)(?:\/[a-z_]+)?\]\s*(.*)$/s.exec(t);
     const TPL: Record<string, string> = { solicitud_reserva: "Booking request sent", booking_unfinished: "Unfinished-booking reminder", founder_alert: "Alert to Jordan" };
@@ -2287,21 +2430,10 @@ const MEDIA_LINE: Record<string, string> = {
   es: "Perdona, aquí no podemos ver imágenes ni archivos. ¿Nos lo escribes en un mensaje? O toca una opción.",
   en: "Perdona, aquí no podemos ver imágenes ni archivos. ¿Nos lo escribes en un mensaje?\n\nSorry, we can't open images or files here. Could you type it instead?",
 };
-// v212: no "se lo paso al cliente ahora mismo", which was untrue for a held
-// customer. Sent only to a studio with an open ask, never for a sticker.
-const STUDIO_MEDIA_LINE = "Gracias. Por aquí no puedo abrir fotos ni audios. Si es la hora o el precio, ¿me lo escribís en un mensaje?";
-// Jordan's STUDIO MEDIA card (24 Nov, review). The media came to the bot
-// number, which no phone app opens, and the bot keeps only a line about a
-// photo or file, not the file. A voice note it could not transcribe is kept
-// (voice.path) and plays on the reply page.
-function studioMediaPara(asked: boolean, voiceKept: boolean): string {
-  const what = voiceKept
-    ? "A voice note the bot could not transcribe. It plays on the reply page: open Reply as the bot below."
-    : "The bot cannot open it, and the bot number has no phone app to see it in.";
-  return asked
-    ? `${what} The bot asked them to write the time or price as text.`
-    : `${what} They have no open ask from us, so nothing was said back. To know what it says, reply as the bot below and ask them to write it as text.`;
-}
+// v223 (28 Nov): STUDIO_MEDIA_LINE ("Por aquí no puedo abrir fotos ni
+// audios...") is gone. A studio's photo is read (readImage) and shown to
+// Jordan; it and media the bot cannot read get no reply to the studio, only
+// Jordan's card and alert (studioMediaUnread).
 // v212: the holding line a studio gets when nothing else answered it. The
 // customers' line said "te" (tú) to a studio and promised a reply that
 // depends on Jordan seeing a ping.
@@ -12071,9 +12203,10 @@ const handleTurn = async (req: Request) => {
   // v163: a saved voice note, for the reply page's player. The sig is the
   // same per-customer signature as the reply link, so it opens only that
   // customer's own recordings.
+  // v223 (28 Nov): and a studio's saved photo (jpg, png, webp; never svg).
   if (url.searchParams.has("media")) {
     const mp = String(url.searchParams.get("media") || "");
-    const m = /^([0-9]{6,15})\/[0-9]+\.(ogg|mp3|m4a|amr)$/.exec(mp);
+    const m = /^([0-9]{6,15})\/[0-9]+\.(ogg|mp3|m4a|amr|jpg|png|webp)$/.exec(mp);
     if (!m || String(url.searchParams.get("sig") || "") !== (await replySig(m[1]))) return new Response("not found", { status: 404 });
     const obj = await fetch(`${SUPABASE_URL}/storage/v1/object/wa-media/${mp}`, { headers: H() });
     if (!obj.ok) return new Response("not found", { status: 404 });
@@ -12092,7 +12225,10 @@ const handleTurn = async (req: Request) => {
     const p = raw ? JSON.parse(raw) : null;
     const m = p?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
     const from = digitsOf(String(m?.from || ""));
-    const said = String(m?.text?.body || m?.button?.text || "");
+    // v223 review (28 Nov): a photo is named, with its caption (the sender's
+    // own words), so Jordan's alert no longer ends "They said: ".
+    const pic = inboundImage(m);
+    const said = String(m?.text?.body || m?.button?.text || (pic ? `[photo]${pic.caption ? " " + pic.caption : ""}` : ""));
     const isReaction = m?.type === "reaction";
     if (m && from && !sentThisTurn && !quietThisTurn && !isReaction && !TEST_PHONES.includes(from)) {
       const s = await getSession(from);
@@ -13001,6 +13137,24 @@ const handleInner = async (req: Request) => {
       const sent = await sendTemplate(to, name, lang, params, payloads);
       return new Response(JSON.stringify({ ok: !!sent, to, name, lang, params }, null, 2), { status: 200, headers: { "Content-Type": "application/json" } });
     }
+    // v223 (28 Nov): { ops: "read_image_test", key, url } reads one public
+    // image with the same model call as a studio's photo (visionRead) and
+    // returns { ok, text }. It sends nothing to anyone and saves nothing: the
+    // live smoke test after a deploy.
+    if (payload?.ops === "read_image_test") {
+      if (!OPS_KEY || String(payload.key || "") !== OPS_KEY) return new Response("forbidden", { status: 403 });
+      const out = (o: Record<string, unknown>) => new Response(JSON.stringify(o, null, 2), { status: 200, headers: { "Content-Type": "application/json" } });
+      const iu = String(payload.url || "");
+      if (!/^https:\/\/\S+$/i.test(iu)) return out({ ok: false, text: "", error: "url required (https)" });
+      try {
+        const r = await fetch(iu, { signal: AbortSignal.timeout(15000) });
+        const mime = String(r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+        const bytes = r.ok && IMAGE_MIMES[mime] ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array(0);
+        if (!bytes.length || bytes.length > IMAGE_MAX_BYTES) return out({ ok: false, text: "", error: `not a jpeg, png or webp under 8 MB (http ${r.status}, ${mime || "no type"}, ${bytes.length} bytes)` });
+        const text = await visionRead(bytes, mime);
+        return out({ ok: !!text, text, ...(text ? {} : { error: "nothing read (IMAGE_READ off, no OPENROUTER_API_KEY, the model failed, or no text in the image)" }) });
+      } catch (e) { return out({ ok: false, text: "", error: String(e).slice(0, 200) }); }
+    }
     // v85: every webhook Meta sends carries the WhatsApp Business Account id in
     // entry[0].id, and we have always thrown it away. It is the id templates are
     // created against, and it is not discoverable from the phone number id or
@@ -13097,6 +13251,13 @@ const handleInner = async (req: Request) => {
       voice = await handleVoice(String(msg.audio.id), from);
       if (voice.transcript) text = voice.transcript;
     }
+    // v223 (28 Nov): a studio's photo is saved and read like its voice notes
+    // (readImage). Only a partner's: a customer's photo is never downloaded or
+    // sent to a model, and goes on exactly as before. What was read goes to
+    // Jordan's card in the studio branch below, never into `text`.
+    let photo: { path: string | null; text: string; caption: string } | null = null;
+    const img = inboundImage(msg);
+    if (img && await findPartnerByNumber(digitsOf(from)).catch(() => null)) photo = { ...(await readImage(img.id, from, img.mime)), caption: img.caption };
 
     // Click-to-WhatsApp ad attribution: Meta attaches the ad to the first message.
     const ref = msg.referral || null;
@@ -13112,7 +13273,8 @@ const handleInner = async (req: Request) => {
       if (Array.isArray(prows) && prows[0]?.created_at) priorLastAt = Date.parse(prows[0].created_at);
     } catch (_e) { /* alert heuristics only */ }
 
-    await logMsg(from, "in", (voice ? `[voice note${voice.path ? " " + voice.path : ""}]${voice.transcript ? " " + voice.transcript : ""}` : "") || (text || btnText || (msg.type === "reaction" ? `[reaction ${reactionEmoji}]`.trim() : "") || (loc ? `[location ${loc.latitude},${loc.longitude}]` : `[tap: ${replyId}]`)) + (ref ? ` [via ad]` : ""), msg.type, replyId);
+    // v223: a studio's photo is logged as "[photo <path>] <caption> <what was read>".
+    await logMsg(from, "in", (voice ? `[voice note${voice.path ? " " + voice.path : ""}]${voice.transcript ? " " + voice.transcript : ""}` : "") || (photo ? `[photo${photo.path ? " " + photo.path : ""}]${[photo.caption, photo.text].filter(Boolean).map((x) => " " + x).join("")}` : "") || (text || btnText || (msg.type === "reaction" ? `[reaction ${reactionEmoji}]`.trim() : "") || (loc ? `[location ${loc.latitude},${loc.longitude}]` : `[tap: ${replyId}]`)) + (ref ? ` [via ad]` : ""), msg.type, replyId);
 
     // A reaction (someone tapping a thumbs up on our message) is not an answer.
     if (msg.type === "reaction") return new Response("OK", { status: 200 });
@@ -13172,6 +13334,13 @@ const handleInner = async (req: Request) => {
     if (text && !replyId && await handleLetterReply(from, text).catch((e) => { console.log("[letters] reply handling failed", String(e)); return false; })) {
       return new Response("OK", { status: 200 });
     }
+    // v223 (28 Nov): a studio photo's caption, the studio's own words, is its
+    // typed reply from here on. What the model read in the photo never is
+    // (review, 28 Nov: "21% IVA incluido" on a price list was a 21% discount
+    // and an offer to the customer, an agenda's 10:00 an offered time, an
+    // hours flyer an away message that silenced the photo). It goes to Jordan
+    // on the photo card (studioMediaUnread) and nowhere else.
+    if (photo && !text) text = photo.caption;
 
     // ---- Studio replies: template button payloads, or free text from a partner number ----
     if (/^arr_(yes|no)_\d+$/.test(replyId)) {
@@ -13245,20 +13414,22 @@ const handleInner = async (req: Request) => {
         else if (MEDIA_TYPES.includes(String(msg.type))) {
           // v55: a studio's photo, voice note or PDF used to vanish into the log
           // (Korn Náng and Centro Aloha both sent images on 6 Sept and heard
-          // nothing). Ask for text, once per two hours, and show Jordan.
+          // nothing), so Jordan is shown it.
+          // v223 (28 Nov): and the studio is no longer asked to type it out
+          // (STUDIO_MEDIA_LINE is gone; Jordan: "never respond like this"). A
+          // photo with no caption, read or not, a sticker, a video, an
+          // untranscribed voice note: no reply; Jordan gets the card (with
+          // what was read in a photo) and a WhatsApp alert with the link.
           quietThisTurn = true;
-          const openAsk = msg.type === "sticker" ? [] : await fetch(`${SUPABASE_URL}/rest/v1/request_dispatch?phone=eq.${digitsOf(from)}&outcome=in.(pending,accepted)&created_at=gte.${new Date(Date.now() - 48 * 3600e3).toISOString()}&limit=1&select=id`, { headers: H() }).then((r) => r.json()).catch(() => []);
-          const asked = Array.isArray(openAsk) && openAsk.length > 0;
-          if (asked && !(await sentRecently(from, STUDIO_MEDIA_LINE, 2 * 3600e3))) await sendText(from, STUDIO_MEDIA_LINE);
-          await founderCard(`📎 ${partner.business_name} sent a ${msg.type}`, {
-            badge: "STUDIO MEDIA", title: `${partner.business_name} sent a ${msg.type} the bot cannot read`,
-            // 24 Nov (review): it said "Open the chat on WhatsApp to see it",
-            // but it came to the bot number, which no phone app opens.
-            paras: [studioMediaPara(asked, !!voice?.path)],
-            waNum: from, waLabel: "Open the chat", prefill: "Hola, soy Jordan, de Massage Club. ",
-          }).catch(() => {});
+          const asked = msg.type === "sticker" ? false : await studioHasOpenAsk(from);
+          await studioMediaUnread(from, partner, photo ? "image" : String(msg.type), photo?.path || voice?.path || null, asked, photo?.text || "");
         }
         else console.log(`[wa] non-text message from partner ${partner.business_name}, ignored`);
+        // v223 review (28 Nov): a photo with a caption. The caption went on
+        // above as a typed reply; Jordan still gets the photo, read or not, so
+        // it never goes unseen (an unread photo with a caption used to reach
+        // no card at all).
+        if (photo && text) await studioMediaUnread(from, partner, "image", photo.path, await studioHasOpenAsk(from), photo.text, photo.caption);
         return new Response("OK", { status: 200 });
       }
     }

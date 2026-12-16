@@ -1,3 +1,17 @@
+-- 20261207145346_install_booking_email_offers.sql
+--
+-- ALREADY APPLIED LIVE by another agent (ChatGPT/Codex, Dec 2026) on Supabase
+-- project jglftdstrowwckwqmpue, as migration version 20261207145346 "install_booking_email_offers".
+-- RECORDED here, word for word from supabase_migrations.schema_migrations
+-- (statements[1]), only so the repo matches the live database.
+-- DO NOT RE-APPLY. Everything below the line is the live statement as stored.
+--
+-- Retired (15 Dec audit K6): public.mc_booking_email_offer_choices (and mc_record_booking_email_offer) belongs to a duplicate email-offers
+-- stack that the Kelly-rule tools (marketing_status, canMarket, unsubscribe,
+-- the founder dashboard) never read. It stays live until Jordan's yes of
+-- 16 Dec to remove it, after the homepage fix is live. See
+-- docs/retired-email-offers.md.
+-- ---------------------------------------------------------------------------
 begin;
 create table public.mc_booking_email_offer_choices (
   request_id bigint primary key,

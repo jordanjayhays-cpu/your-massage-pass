@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import vm from "node:vm";
-import { homeUsesLogin, requestFlowTarget } from "../requestFlowRedirect";
+import { requestFlowTarget } from "../requestFlowRedirect";
 
 const HOST = "book.massageclub.io";
 
@@ -12,10 +12,8 @@ const target = (url: string, opts: { host?: string; session?: boolean } = {}) =>
 };
 
 describe("requestFlowTarget", () => {
-  it("opens the request form for direct booking homepage visits", () => {
+  it("sends / to the request flow with src=home", () => {
     expect(target("/")).toBe("/reserve?src=home");
-    expect(target("/", { host: "massageclub.io" })).toBeNull();
-    expect(homeUsesLogin("", "")).toBe(false);
   });
 
   it("keeps every query parameter and adds src", () => {
@@ -26,14 +24,12 @@ describe("requestFlowTarget", () => {
     expect(p.get("utm_source")).toBe("ig");
   });
 
-  it("does not mistake language or analytics preferences for an ad", () => {
+  it("keeps lang and nt in order", () => {
     expect(target("/?lang=es&nt=1")).toBe("/reserve?lang=es&nt=1&src=home");
-    expect(homeUsesLogin("?lang=es&nt=1", "")).toBe(false);
   });
 
   it("labels Google Ads clicks src=google", () => {
     expect(target("/?gclid=x")).toBe("/reserve?gclid=x&src=google");
-    expect(target("/?gad_source=1")).toBe("/reserve?gad_source=1&src=google");
     expect(target("/start?gbraid=y")).toBe("/reserve?gbraid=y&src=google");
     expect(target("/book?wbraid=z")).toBe("/reserve?wbraid=z&src=google");
   });
@@ -62,11 +58,9 @@ describe("requestFlowTarget", () => {
     expect(target("/?code=abc")).toBeNull();
     expect(target("/?token_hash=abc&type=magiclink")).toBeNull();
     expect(target("/?error=access_denied")).toBeNull();
-    expect(homeUsesLogin("?code=abc", "")).toBe(true);
-    expect(homeUsesLogin("", "#type=recovery")).toBe(true);
   });
 
-  it("leaves a signed-in visitor to the login fallback and honors explicit booking links", () => {
+  it("keeps a signed-in visitor on Login", () => {
     expect(target("/", { session: true })).toBeNull();
     // The session rule is for "/" only: the old wizard pages always leave.
     expect(target("/book", { session: true })).toBe("/reserve?src=book");
@@ -147,7 +141,6 @@ describe("index.html inline redirect matches requestFlowTarget", () => {
     ["/?lang=es&utm_source=ig"],
     ["/?lang=es&nt=1"],
     ["/?gclid=x"],
-    ["/?gad_source=1"],
     ["/?src=wa"],
     ["/start"],
     ["/book/"],

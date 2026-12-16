@@ -4630,17 +4630,21 @@ for (const [msg, want, note] of [
     botSrc.includes('async function notifyHuman(s: Session, lastText: string, why: "person" | "job" = "person")'),
   ], [true, true, true, false, true, true], "agent_core wants_person and closeAsJobSeeker");
   // Review minor 3: the STUDIO MEDIA card. The media came to the bot number.
-  const smSrc = lift("studioMediaPara");
-  const studioMediaPara = smSrc ? new Function(`${stripTypeScriptTypes(smSrc)}\nreturn studioMediaPara;`)() : () => "";
-  const media = [studioMediaPara(true, false), studioMediaPara(false, false), studioMediaPara(true, true), studioMediaPara(false, true)];
-  check(G + ": studio media card", "never sends Jordan to a WhatsApp chat that cannot show it; a kept voice note plays on the reply page", [
-    media.some((p) => /Open the chat on WhatsApp/i.test(p) || dash.test(p)),
-    media[0].includes("The bot asked them to write the time or price as text."),
-    media[1].includes("reply as the bot below and ask them to write it as text."),
-    media[2].includes("It plays on the reply page") && media[3].includes("It plays on the reply page"),
-    botSrc.includes("paras: [studioMediaPara(asked, !!voice?.path)],"),
-    botSrc.includes("Open the chat on WhatsApp to see it."),
-  ], [false, true, true, true, true, false], "review minor 3");
+  // Merge of main (16 Dec): wa-bot v223 (28 Nov) replaced studioMediaPara and
+  // STUDIO_MEDIA_LINE with studioMediaUnread. Nothing is said to the studio any
+  // more, so "The bot asked them to write the time or price as text" would be
+  // untrue; main's wording lives on in studioMediaUnread, which
+  // tests/studio_photo.mjs runs case by case.
+  const smuA = botSrc.indexOf("async function studioMediaUnread(");
+  const smuSrc = smuA < 0 ? "" : botSrc.slice(smuA, botSrc.indexOf("\n}\n", smuA) + 2);
+  check(G + ": studio media card", "never sends Jordan to a WhatsApp chat that cannot show it; unsaved media says the bot number has no phone app; saved media opens from the card; nothing tells the studio to type it", [
+    /Open the chat on WhatsApp/i.test(smuSrc) || dash.test(smuSrc),
+    smuSrc.includes("The bot cannot open it, and the bot number has no phone app to see it in."),
+    smuSrc.includes("reply as the bot below and ask them to write it as text."),
+    smuSrc.includes("links: link ? [{ href: link, label: `Open the ${what}`, primary: true }] : []"),
+    /await studioMediaUnread\(from, partner, photo \? "image" : String\(msg\.type\), photo\?\.path \|\| voice\?\.path \|\| null, asked, photo\?\.text \|\| ""\);/.test(botSrc),
+    botSrc.includes("Open the chat on WhatsApp to see it.") || botSrc.includes("The bot asked them to write the time or price as text.") || /const STUDIO_MEDIA_LINE\b/.test(botSrc),
+  ], [false, true, true, true, true, false], "review minor 3, carried into wa-bot v223");
 }
 
 // ---------------------------------------------------------------------------
