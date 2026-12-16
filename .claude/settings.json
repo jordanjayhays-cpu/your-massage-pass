@@ -18,5 +18,34 @@
       "mcp__Supabase__reset_branch",
       "mcp__Supabase__merge_branch"
     ]
+  },
+  "outputStyle": "Jordan",
+  "effortLevel": "medium",
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    },
+    "claude-fable-5-1": {
+      "effortLevel": "medium"
+    },
+    "claude-fable-5": {
+      "effortLevel": "medium"
+    },
+    "claude-sonnet-5-5": {
+      "effortLevel": "medium"
+    }
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/context_guard.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }

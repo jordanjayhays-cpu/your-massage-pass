@@ -284,11 +284,15 @@ const SAMPLES = {
   const l2 = `https://jglftdstrowwckwqmpue.supabase.co/functions/v1/wa-bot?media=${encodeURIComponent(STUDIO + "/1764340000001.ogg")}&sig=${await B.replySig(STUDIO)}`;
   check(G, "a long name is shortened; the link and the reply link stay whole", [p2.includes(l2), p2.includes("Reply as the bot: "), /^Centro de Masajes/.test(p2), p2.includes("…: voice note not read, no reply sent."), p2.length <= 300], [true, true, true, true, true]);
   check(G, "a voice note: the card says voice note", [S.cards[0]?.title, /no open request from us/.test((S.cards[0]?.paras || []).join(" "))], ["Centro de Masajes Tradicionales y Terapias Orientales Ficticio sent a voice note the bot could not read", true]);
-  // Nothing saved (a video): no link, the chat instead.
+  // Nothing saved (a video): no link. Merge of main (16 Dec, main's 24 Nov
+  // review wording): it came to the bot number, which no phone app opens, so
+  // Jordan is never sent to "open the chat on WhatsApp"; he can reply as the
+  // bot and ask them to write it.
   reset();
   await B.studioMediaUnread(STUDIO, PARTNER, "video", null, false);
   const p3 = (S.templates[0] || { params: [""] }).params[0];
-  check(G, "a video: no link, open the chat", [S.studio.length, /wa-bot\?media=/.test(p3), /Estudio Ficticio: video not read, no reply sent\. Open the chat on WhatsApp to see it\./.test(p3), (S.cards[0]?.links || []).length, /open the chat on WhatsApp/.test((S.cards[0]?.paras || []).join(" "))], [0, false, true, 0, true]);
+  const v3 = (S.cards[0]?.paras || []).join(" ");
+  check(G, "a video: no link; says the bot number has no phone app, never open the chat", [S.studio.length, /wa-bot\?media=/.test(p3), /Estudio Ficticio: video not read, no reply sent\. The bot number has no phone app to see it in: ask them to write it\./.test(p3), (S.cards[0]?.links || []).length, /The bot cannot open it, and the bot number has no phone app to see it in\. To know what it says, reply as the bot below and ask them to write it as text\./.test(v3), /open the chat on WhatsApp/i.test(v3 + " " + p3), p3.length <= 300], [0, false, true, 0, true, false, true]);
   // A sticker: the card, no page to Jordan's phone (review, 28 Nov).
   reset();
   await B.studioMediaUnread(STUDIO, PARTNER, "sticker", null, false);

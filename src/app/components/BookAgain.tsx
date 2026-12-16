@@ -8,7 +8,6 @@
 import { Link } from "react-router-dom";
 import { RotateCcw } from "lucide-react";
 import { StudioPhoto } from "./StudioPhoto";
-import { useStockPhoto } from "@/lib/useStockPhoto";
 import { bookAgainHref, useLastBooking } from "@/lib/useLastBooking";
 import { useFlowLang } from "@/lib/flowLang";
 import { localizedServiceName } from "@/lib/serviceTypeI18n";
@@ -70,8 +69,6 @@ export function BookAgainCard({ className = "" }: { className?: string }) {
   const { lastBooking } = useLastBooking();
   const lang = useFlowLang();
   const c = COPY[lang];
-  // The same stock photo as this studio's card on /studios.
-  const stock = useStockPhoto(lastBooking?.partnerId);
   if (!lastBooking) return null;
   const serviceName = localizedServiceName(lastBooking.serviceName, lang);
 
@@ -84,9 +81,6 @@ export function BookAgainCard({ className = "" }: { className?: string }) {
         <StudioPhoto
           name={lastBooking.studioName}
           ownImage={lastBooking.coverUrl}
-          stockImage={stock}
-          width={160}
-          label="sm"
         />
       </span>
       <span className="min-w-0 flex-1">
