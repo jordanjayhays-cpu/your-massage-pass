@@ -198,6 +198,9 @@ export default function MassageTypePage() {
                       <StudioPhoto
                         name={(s as any).studio}
                         ownImage={(s as Shop).ownImage}
+                        stockImage={(s as Shop).stockImage}
+                        width={160}
+                        label="sm"
                       />
                     </span>
                   )}

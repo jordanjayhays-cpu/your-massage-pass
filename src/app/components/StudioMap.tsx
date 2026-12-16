@@ -736,13 +736,17 @@ export default function StudioMap({
             e.preventDefault();
             onSelect(selected);
           };
-          // Use the same studio photo or house artwork as the list card.
+          // The studio's own photo, else its labelled stock photo (the same
+          // one as its list card), else its initial and neighbourhood.
           const media = (
             <StudioPhoto
               key={studioKey(selected)}
               name={selected.studio}
               hood={popupTall ? area : null}
               ownImage={selected.ownImage}
+              stockImage={selected.stockImage}
+              width={popupTall ? 640 : 160}
+              label={popupTall ? "md" : "sm"}
               eager
             />
           );
