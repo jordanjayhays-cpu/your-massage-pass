@@ -73,17 +73,9 @@ function gtagSafe(...args: unknown[]) {
   }
 }
 
-/**
- * Shown only to visitors who have not chosen yet and are not opted out (mc_nt).
- * Never on the permission email's page (/offers-permission, 4 Dec 2026): no
- * tag loads there anyway (NO_TAG_PATHS), and a second pair of yes/no buttons
- * next to "Yes, send me offers / No thanks" invites a tap on the wrong one
- * and covers the page's Save button on a phone.
- */
-export function needsChoice(): boolean {
+/** Shown only to visitors who have not chosen yet and are not opted out (mc_nt). */
+function needsChoice(): boolean {
   try {
-    const p = window.location.pathname;
-    if (p === "/offers-permission" || p.startsWith("/offers-permission/")) return false;
     if (localStorage.getItem("mc_nt") === "1") return false;
     return !localStorage.getItem(KEY);
   } catch {

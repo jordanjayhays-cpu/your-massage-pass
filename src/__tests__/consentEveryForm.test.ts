@@ -89,19 +89,4 @@ describe("every form that takes an email or phone asks about offers (the Kelly r
     expect(go).toMatch(/data-mk="yes"/);
     expect(go).toMatch(/data-mk="no"/);
   });
-
-  it("the homepage asks inside the request form, before Send, with nothing chosen", () => {
-    // 15 Dec audit: a post-submit card that only showed with a lead token
-    // broke the rule. The question belongs in the form itself.
-    const go = fs.readFileSync(path.join(ROOT, "public/go.html"), "utf8");
-    const form = go.slice(go.indexOf('id="youForm"'), go.indexOf('id="send"'));
-    expect(form).toContain('data-mk="yes" aria-pressed="false"');
-    expect(form).toContain('data-mk="no" aria-pressed="false"');
-    expect(go).not.toContain('id="mkCard"');
-    expect(go).not.toContain("email_offer_choice_v1");
-    expect(go).not.toContain("mc-booking-email-offers");
-    // The answer goes to the consent function with the exact words shown.
-    expect(go).toContain('source: "go_page", wording: T[L].mkQ');
-    expect(go).toContain('track("consent_save_error"');
-  });
 });

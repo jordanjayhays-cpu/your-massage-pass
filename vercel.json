@@ -17,7 +17,6 @@
     }
   ],
   "rewrites": [
-    { "source": "/massage-guides.xml", "destination": "/guide-pages.xml" },
     {
       "source": "/sitemap.xml",
       "destination": "https://jglftdstrowwckwqmpue.supabase.co/functions/v1/sitemap"

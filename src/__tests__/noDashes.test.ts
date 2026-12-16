@@ -40,10 +40,6 @@ export const FILES: string[] = [
   "src/lib/marketingOptIn.ts",
   "src/components/BookFlowWizard.tsx",
   "src/pages/Unsubscribe.tsx",
-  // The one permission email's page (1 Dec) and the email itself (4 Dec:
-  // the postcard, PERMISSION_EMAIL_COPY in the consent function).
-  "src/pages/OffersPermission.tsx",
-  "supabase/functions/consent/index.ts",
   "src/pages/Privacy.tsx",
   // Added in the consent review fixes (19 Nov).
   "src/pages/LegalNotice.tsx",

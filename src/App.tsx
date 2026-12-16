@@ -51,7 +51,12 @@ import BookingCard from "./pages/BookingCard";
 import { MASSAGE_TYPE_SLUGS } from "./lib/massageTypes";
 import { RequestFlowRedirect } from "./lib/requestFlowRedirect";
 
-/** The booking homepage opens the request flow, except for sign-in and preview fallbacks. */
+/**
+ * "/" opens the request flow (/reserve). Login stays here only for sign-in
+ * links (Supabase tokens in the URL), signed-in visitors (Login forwards them
+ * on), ?stay=1 and Lovable previews. Rules: src/lib/requestFlowRedirect.ts,
+ * kept in sync with the inline script in index.html.
+ */
 function HomeEntry() {
   return <RequestFlowRedirect fallback={<Login />} />;
 }
@@ -96,7 +101,6 @@ function ToReserve({ src }: { src: string }) {
 
 import Review from "./pages/Review";
 import Unsubscribe from "./pages/Unsubscribe";
-import OffersPermission from "./pages/OffersPermission";
 import Privacy from "./pages/Privacy";
 import LegalNotice from "./pages/LegalNotice";
 import Terms from "./pages/Terms";
@@ -110,7 +114,6 @@ import MassagePricesMadrid from "./pages/guides/MassagePricesMadrid";
 import MassagePricesMadridStudy from "./pages/guides/MassagePricesMadridStudy";
 
 import DeepTissueMassageMadrid from "./pages/guides/DeepTissueMassageMadrid";
-import { CompareMassageOffersMadrid, MassageTodayMadrid, RequestGuide } from "./pages/guides/RequestGuide";
 import MadridChamberi from "./pages/guides/MadridChamberi";
 import MadridSalamanca from "./pages/guides/MadridSalamanca";
 import MadridChamartin from "./pages/guides/MadridChamartin";
@@ -164,9 +167,6 @@ const App = () => (
               promotional email links here. A static path, so it wins over the
               /:studioId catch-all on every host. */}
           <Route path="/unsubscribe" element={<Unsubscribe />} />
-          {/* The one permission email's page (the Kelly rule's one exception,
-              Jordan, 1 Dec): a sealed token in the fragment, no tags. */}
-          <Route path="/offers-permission" element={<OffersPermission />} />
           {/* Desktop frame (F11, F12): SiteHeader and SiteFooter from 900px on
               these customer pages. Phones keep each page's own header. The app
               shell (AppLayout) draws its own header and footer. */}
@@ -206,16 +206,6 @@ const App = () => (
           <Route path="/guides/massage-prices-madrid-study" element={<MassagePricesMadridStudy />} />
 
           <Route path="/guides/deep-tissue-massage-madrid" element={<DeepTissueMassageMadrid />} />
-          <Route path="/guides/compare-massage-offers-madrid" element={<CompareMassageOffersMadrid />} />
-          <Route path="/guides/massage-today-madrid" element={<MassageTodayMadrid />} />
-          <Route path="/guides/request-a-massage-in-english-madrid" element={<RequestGuide guide="english" />} />
-          <Route path="/guides/ask-for-deep-tissue-madrid" element={<RequestGuide guide="deep" />} />
-          <Route path="/guides/couples-massage-madrid" element={<RequestGuide guide="couples" />} />
-          <Route path="/guides/massage-near-your-hotel-madrid" element={<RequestGuide guide="hotel" />} />
-          <Route path="/guides/massage-duration-madrid" element={<RequestGuide guide="duration" />} />
-          <Route path="/guides/massage-comfort-madrid" element={<RequestGuide guide="comfort" />} />
-          <Route path="/guides/sunday-massage-madrid" element={<RequestGuide guide="sunday" />} />
-          <Route path="/guides/spanish-massage-booking-phrases" element={<RequestGuide guide="phrases" />} />
           <Route path="/madrid/chamberi" element={<MadridChamberi />} />
           <Route path="/madrid/salamanca" element={<MadridSalamanca />} />
           <Route path="/madrid/chamartin" element={<MadridChamartin />} />

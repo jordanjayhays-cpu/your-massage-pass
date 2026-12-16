@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isNoTagPath } from "@/lib/clarity";
-import { needsChoice } from "@/components/ConsentBanner";
 
 // The privacy page (section 9) promises that neither the Google tag nor
 // Clarity loads before "Accept", and the review asked that addresses carrying
@@ -20,7 +19,7 @@ describe("tags load only after Accept, and never on token pages", () => {
     expect(body).toMatch(/googletagmanager\.com\/gtag\/js/);
     // The only place the script is added.
     expect(html.split("googletagmanager.com/gtag/js").length - 1).toBe(1);
-    for (const p of ["/unsubscribe", "/review", "/r/", "/offers-permission"]) expect(html).toContain(`'${p}'`);
+    for (const p of ["/unsubscribe", "/review", "/r/"]) expect(html).toContain(`'${p}'`);
   });
 
   it("public/go.html loads gtag.js and Clarity only with the choice granted", () => {
@@ -32,33 +31,8 @@ describe("tags load only after Accept, and never on token pages", () => {
     expect(c.slice(0, 200)).toMatch(/!consentGranted\(\)/);
   });
 
-  it("the permission page loads nothing from another host: its postcard images are this site's own files", () => {
-    const page = read("src/pages/OffersPermission.tsx") + read("src/pages/OffersPermission.css");
-    expect(page).not.toMatch(/https?:\/\//);
-    for (const f of ["wordmark-terracotta.png", "stamp.png", "stamp-es.png"]) {
-      expect(read("src/pages/OffersPermission.tsx") + read("src/lib/marketingOptIn.ts")).toContain(`/email/permission-postcard/${f}`);
-      expect(readFileSync(resolve(__dirname, "../../public/email/permission-postcard", f)).length).toBeGreaterThan(1000);
-    }
-  });
-
-  it("the cookie bar never shows on the permission page (a second yes/no beside the answer), and still does elsewhere", () => {
-    const at = (p: string) => window.history.replaceState({}, "", p);
-    try {
-      localStorage.removeItem("mc_consent");
-      localStorage.removeItem("mc_nt");
-      at("/offers-permission?lang=en");
-      expect(needsChoice()).toBe(false);
-      at("/");
-      expect(needsChoice()).toBe(true);
-      at("/unsubscribe");
-      expect(needsChoice()).toBe(true);
-    } finally {
-      at("/");
-    }
-  });
-
   it("Clarity never runs on a page whose address carries a token or a contact", () => {
-    for (const p of ["/unsubscribe", "/review", "/r/abc123", "/offers-permission"]) expect(isNoTagPath(p), p).toBe(true);
+    for (const p of ["/unsubscribe", "/review", "/r/abc123"]) expect(isNoTagPath(p), p).toBe(true);
     for (const p of ["/", "/privacy", "/reviews", "/studios", "/rio"]) expect(isNoTagPath(p), p).toBe(false);
   });
 });
