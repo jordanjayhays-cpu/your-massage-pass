@@ -1,5 +1,19 @@
+-- 20261205132952_add_account_email_offer_preferences.sql
+--
+-- ALREADY APPLIED LIVE by another agent (ChatGPT/Codex, Dec 2026) on Supabase
+-- project jglftdstrowwckwqmpue, as migration version 20261205132952 "add_account_email_offer_preferences".
+-- RECORDED here, word for word from supabase_migrations.schema_migrations
+-- (statements[1]), only so the repo matches the live database.
+-- DO NOT RE-APPLY. Everything below the line is the live statement as stored.
+--
+-- Retired (15 Dec audit K6): public.mc_account_email_offer_choices belongs to a duplicate email-offers
+-- stack that the Kelly-rule tools (marketing_status, canMarket, unsubscribe,
+-- the founder dashboard) never read. It stays live until Jordan's yes of
+-- 16 Dec to remove it, after the homepage fix is live. See
+-- docs/retired-email-offers.md.
+-- ---------------------------------------------------------------------------
 -- Additive, review before applying. No backfill and no sending.
-begin;
+
 create table public.mc_account_email_offer_choices (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
@@ -26,4 +40,3 @@ create policy mc_account_offer_choice_insert on public.mc_account_email_offer_ch
   for insert to authenticated with check (
     (select auth.uid()) = user_id and email = lower(btrim((select auth.jwt()) ->> 'email'))
   );
-commit;
