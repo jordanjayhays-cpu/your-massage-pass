@@ -133,6 +133,10 @@ const copy: Record<string, Draft> = {
       {
         "title": "Give a first choice and a backup",
         "text": "Try: “I’d prefer 60 minutes after 17:00 near Atocha, but 30 minutes is fine if it’s close.” Check the time, duration and price on the actual offer before saying yes."
+      },
+      {
+        "title": "Write the length in your notes",
+        "text": "When you send a request, write the length you want in the notes, for example “60 minutes, 90 if possible”."
       }
     ],
     "title": "30, 60 or 90 minutes? How to choose a massage length in Madrid | Massage Club"

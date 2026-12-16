@@ -2,6 +2,8 @@
 
 Researched 9 Dec 2026. Context: Massage Club (massageclub.io, Facebook Page "Massage Club") is relaunching in Manila. Its first Instagram attempt was flagged by Meta — massage is a known false-positive for Meta's adult sexual solicitation classifier, and a cold standalone signup is the highest-risk path. The job is: create the account properly (ideally linked to the existing Facebook Page via Meta Business Suite), set up a Business/Professional profile, and run content (Reels, studio walkthroughs, booking links). WhatsApp automation via Meta is already approved. No budget was set; prices below are what agencies publish. USD equivalents at ~₱58.8 = $1, approximate.
 
+**Instagram: no scheduling tools, no automated DMs or ManyChat; posts and replies by hand (CLAUDE.md).** Tell any agency this before they quote. Manila is also not taking bookings yet: `markets.enabled` is false for Manila, so nothing books over Messenger or WhatsApp there until Jordan says go live.
+
 No agency found advertises help recovering or creating flagged Instagram accounts — see the note at the end.
 
 ## Shortlist
@@ -31,7 +33,7 @@ A Manila social media agency with its own production arm (MKD Films), so Reels a
 Boutique agency, HQ Manila with London operations, specialising in lifestyle, fashion, beauty and hospitality — 60+ brands, 4 launched from the ground up, Michelin Guide-recognised restaurants among clients. The UK presence is a plus for Massage Club, whose brand voice and customer base are English-speaking international travellers and expats. Offers social management, content creation and ads. Caveat: no email or phone found on the homepage — contact is via their website form — and no published pricing.
 
 ### 5. Xceed Growth — the Meta-certified option, but likely too big
-Certified Meta Business Partner with a dedicated beauty/wellness vertical (salon and spa appointment ads, medspa marketing). Also a Manychat Agency Partner, relevant since Massage Club already uses Meta automation and books over Messenger/WhatsApp. Office in Ortigas, Pasig. Caveat: they typically work with businesses spending ₱150,000–₱3M+ per month on Meta ads — far above a relaunch budget unless ad spend is planned at that scale. Best kept as the "scale later" option.
+Certified Meta Business Partner with a dedicated beauty/wellness vertical (salon and spa appointment ads, medspa marketing). Also a Manychat Agency Partner, which does not apply here: ManyChat and automated Instagram DMs are not allowed (CLAUDE.md), and Manila does not book over Messenger or WhatsApp today (Manila is off until Jordan says go live). Office in Ortigas, Pasig. Caveat: they typically work with businesses spending ₱150,000–₱3M+ per month on Meta ads, far above a relaunch budget unless ad spend is planned at that scale. Best kept as the "scale later" option.
 
 ### 6. Dthree Digital — the Instagram-specific option
 The only agency found with a dedicated, detailed Instagram management service page: Reels, carousels and Stories, captions in the brand's voice, content calendar, monthly reporting, plus Meta ads covering Instagram and Facebook together. Based in Taytay, Rizal. Caveat: generalist (fashion, food, professional services), no wellness client examples found, no published prices beyond a "$$" range.
