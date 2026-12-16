@@ -12,6 +12,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { CONSENT_COPY } from "@/lib/marketingOptIn";
 
 const ROOT = path.resolve(__dirname, "../..");
 const CONTACT_INPUT = /type="(email|tel)"|inputMode="(email|tel)"|autoComplete="(email|tel)"/;
@@ -78,15 +79,29 @@ describe("every form that takes an email or phone asks about offers (the Kelly r
     }
   });
 
-  it("the homepage request form asks about email offers only after the request succeeds", () => {
+  it("the homepage request form carries the notice and both buttons, in English and Spanish", () => {
     const go = fs.readFileSync(path.join(ROOT, "public/go.html"), "utf8");
-    const markup = go.slice(go.indexOf('data-s="done"'), go.indexOf('<!-- 900px'));
-    expect(markup).toContain('id="mkCard" aria-labelledby="mkHeading" hidden');
-    expect(markup).toMatch(/data-mk="yes"/);
-    expect(markup).toMatch(/data-mk="no"/);
-    expect(go.slice(go.indexOf('id="youForm"'), go.indexOf('data-s="done"'))).not.toContain('data-mk=');
-    expect(go).toContain("Yes, email me offers");
-    expect(go).toContain("Sí, enviadme ofertas por email");
-    expect(go).toContain("done(j.id, name, phone || \"\", email, j.email_offer_token)");
+    for (const lang of ["en", "es"] as const) {
+      expect(go).toContain(CONSENT_COPY[lang].notice);
+      expect(go).toContain(`"${CONSENT_COPY[lang].yes}"`);
+      expect(go).toContain(`"${CONSENT_COPY[lang].no}"`);
+    }
+    expect(go).toMatch(/data-mk="yes"/);
+    expect(go).toMatch(/data-mk="no"/);
+  });
+
+  it("the homepage asks inside the request form, before Send, with nothing chosen", () => {
+    // 15 Dec audit: a post-submit card that only showed with a lead token
+    // broke the rule. The question belongs in the form itself.
+    const go = fs.readFileSync(path.join(ROOT, "public/go.html"), "utf8");
+    const form = go.slice(go.indexOf('id="youForm"'), go.indexOf('id="send"'));
+    expect(form).toContain('data-mk="yes" aria-pressed="false"');
+    expect(form).toContain('data-mk="no" aria-pressed="false"');
+    expect(go).not.toContain('id="mkCard"');
+    expect(go).not.toContain("email_offer_choice_v1");
+    expect(go).not.toContain("mc-booking-email-offers");
+    // The answer goes to the consent function with the exact words shown.
+    expect(go).toContain('source: "go_page", wording: T[L].mkQ');
+    expect(go).toContain('track("consent_save_error"');
   });
 });
