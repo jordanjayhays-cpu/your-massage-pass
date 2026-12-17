@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Mail, User, MessageCircle, Search, CalendarCheck, Sparkles, MapPin, ArrowRight, Loader2, Check } from "lucide-react";
+import { Mail, MessageCircle, Search, CalendarCheck, Sparkles, MapPin, ArrowRight, Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
@@ -96,8 +96,14 @@ export default function Login() {
   const [searchParams] = useSearchParams();
   const createMode = searchParams.get("create") === "1";
   // The Book button opens the request flow (/reserve, public/go.html) with
-  // the visitor's query and src=home on "/" (src=login on /login).
-  const reserveHref = requestFlowHref(search, pathname === "/" ? "home" : "login");
+  // the visitor's query, src=home on "/" (src=login on /login) and the site
+  // they came from as ref=<host>.
+  const reserveHref = requestFlowHref(
+    search,
+    pathname === "/" ? "home" : "login",
+    typeof document !== "undefined" ? document.referrer : "",
+    typeof window !== "undefined" ? window.location.hostname : "",
+  );
 
   // Email code (OTP) sign-in
   const [otpEmail, setOtpEmail] = useState(getStoredUser()?.email ?? "");

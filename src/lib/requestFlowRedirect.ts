@@ -104,12 +104,29 @@ function srcFor(params: URLSearchParams, landed: string): string {
  * Google Ads visitor who lands on "/" and taps Book still counts as
  * src=google), with src set by the same rules as the redirect. Sign-in
  * tokens and the page's own switches (?stay, ?create) stay behind.
+ *
+ * On /reserve document.referrer is our own landing, so the site the visitor
+ * came from (`referrer`, when its host is not `ownHost`) travels as
+ * ref=<host>: go.html reads it as the referrer and takes it out of the
+ * address bar before anything is tracked. The hop from "/" did the same
+ * through "mc_hop" until 17 Dec. Host only, never the path.
  */
-export function requestFlowHref(search: string, landed: string): string {
+export function requestFlowHref(search: string, landed: string, referrer = "", ownHost = ""): string {
   const params = new URLSearchParams(search || "");
   for (const k of [...AUTH_QUERY_KEYS, "stay", "create"]) params.delete(k);
   params.set("src", srcFor(params, landed));
+  const from = referrerHost(referrer);
+  if (from && from !== (ownHost || "").toLowerCase() && !params.has("ref")) params.set("ref", from);
   return "/reserve?" + params.toString();
+}
+
+/** The host of a referrer URL, or "" when there is none or it does not parse. */
+function referrerHost(referrer: string): string {
+  try {
+    return referrer ? new URL(referrer).hostname.toLowerCase().slice(0, 120) : "";
+  } catch {
+    return "";
+  }
 }
 
 /**

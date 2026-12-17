@@ -134,6 +134,18 @@ describe("requestFlowHref", () => {
     expect(requestFlowHref("?token=a&token_hash=b&error=c", "home")).toBe("/reserve?src=home");
     expect(requestFlowHref("?create=1&stay=1&lang=es", "login")).toBe("/reserve?lang=es&src=login");
   });
+
+  it("carries the outside site the visitor came from as ref=<host>, host only", () => {
+    expect(requestFlowHref("", "home", "https://l.instagram.com/?u=abc&e=xyz", HOST)).toBe("/reserve?src=home&ref=l.instagram.com");
+    expect(requestFlowHref("?lang=es", "home", "https://www.Google.com/", HOST)).toBe("/reserve?lang=es&src=home&ref=www.google.com");
+  });
+
+  it("no ref for our own pages, a direct visit, a bad referrer or an existing ref", () => {
+    expect(requestFlowHref("", "home", "https://book.massageclub.io/studios", HOST)).toBe("/reserve?src=home");
+    expect(requestFlowHref("", "home", "", HOST)).toBe("/reserve?src=home");
+    expect(requestFlowHref("", "home", "not a url", HOST)).toBe("/reserve?src=home");
+    expect(requestFlowHref("?ref=letter.example", "home", "https://www.google.com/", HOST)).toBe("/reserve?ref=letter.example&src=home");
+  });
 });
 
 /**

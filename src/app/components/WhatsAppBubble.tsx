@@ -28,8 +28,8 @@ const getSnapshot = () => ctx;
 
 function routeAllowsBubble(pathname: string): boolean {
   const p = pathname.replace(/\/+$/, "") || "/";
-  // Not on "/": it opens the request flow, and on sign-in the bubble covered
-  // "Continue with Google".
+  // Not on "/" (the landing, 17 Dec): the bubble covered "Continue with
+  // Google" there.
   if (p === "/web" || p === "/landing") return true;
   if (p === "/studios") return true;
   if (p === "/app/discovery" || p === "/discovery") return true;
