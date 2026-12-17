@@ -11,7 +11,9 @@
 <link rel="canonical" href="https://book.massageclub.io/reserve">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,800;1,9..144,600&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<!-- BOLD homepage option (16 Dec): the hero photo is the first thing painted. -->
+<link rel="preload" as="image" href="/media/home-room.jpg" fetchpriority="high">
 <!-- Desktop only (900px and up): Outfit, the font of the rest of the site.
      The media attribute keeps it off phones: not render-blocking there, and
      no font file is fetched because nothing uses it under 900px. -->
@@ -45,14 +47,6 @@
   footer, the flow card on the left and a sticky "What happens next" card on
   the right, line icons instead of emoji and hover states. Under 900px
   nothing changes (see the desktop block at the end of the <style>).
-
-  Homepage, SAFE option (16 Dec, Jordan: the homepage "just needs to
-  change"; goal: more people start and send a request). Only the top of
-  screen 1 changes: the headline, a one-line promise, the price chip, two
-  small buttons side by side (the 22 s film and "WhatsApp us", a plain
-  wa.me link to the bot number with a prefilled hello), and three small
-  trust points. The form, the offers question and the save code are as
-  they were.
 
   Prefill from the URL: ?n=<first name>&p=<phone>&e=<email>&lang=es&src=<where
   the visitor came from>. n, p and e are read once and removed from the
@@ -498,34 +492,72 @@ body{padding-bottom:var(--consent-h,0px)}
 .avid .pl{width:28px;height:28px;border-radius:50%;background:var(--clay);display:grid;place-items:center;flex:none}
 .avid .pl svg{width:11px;height:11px;margin-left:2px}
 
-/* SAFE homepage (16 Dec). The top of screen 1: headline, the promise, the
-   price chip, the film and WhatsApp side by side, three trust points, then
-   the first question. Nothing below "1 of 5" changes. */
-.hero{margin:2px 0 8px}
-.how{font-size:16.5px;line-height:1.42;color:rgba(38,32,25,.86);margin:0 0 14px;text-wrap:pretty}
-.how + .price{margin:0 0 14px}
-.acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px}
-.acts .hiwbtn{margin:0;min-height:44px;padding:5px 13px 5px 5px;gap:7px;font-size:13px;white-space:nowrap}
-.wabtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 13px 0 10px;border-radius:999px;background:#E8F5ED;border:1px solid #8DBB9C;color:#14532D;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;box-shadow:0 6px 16px rgba(21,128,61,.12)}
-.wabtn svg{width:17px;height:17px;flex:none;color:#15803D}
-.wabtn:active{transform:scale(.97)}
-.wabtn:focus-visible{outline:2px solid #15803D;outline-offset:3px}
-.tstrip{list-style:none;padding:10px 2px;margin:0 0 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:rgba(255,253,251,.7);border:1px solid var(--line);border-radius:18px}
-.tstrip li{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 6px;font-size:13px;font-weight:700;line-height:1.2;text-wrap:balance}
-.tstrip li + li{border-left:1px solid var(--line)}
-.tstrip svg{width:18px;height:18px;flex:none;color:var(--clay);margin-bottom:4px}
+/* ---------- BOLD homepage option (16 Dec): the big hero ----------
+   The 31 Oct look: a big serif headline, a calm massage-room photo, one honest
+   sentence and one big button that scrolls to the request form below. It shows
+   on the first screen only, for visitors from the website (never ?src=wa: the
+   bot's customers know us), and goes once the visitor moves on (show()). While
+   it shows, the small headline, price and line at the top of screen 1 step
+   aside so nothing is said twice. The form itself is unchanged.
+   The photo is the 31 Oct home photo (src/pages/Web.tsx and Login.tsx
+   HERO_IMG, a Google Stitch image, 512 x 512), saved as /media/home-room.jpg
+   and labelled "Illustration": it is not a studio on Massage Club. */
+.bh{position:relative;padding:16px max(16px,calc((100% - 448px) / 2)) 0;background:var(--cream)}
+/* Under 900px the hero is calm cream; the living gradient fades in where the
+   form starts (behind the form, never over it). */
+.bh:after{content:"";position:absolute;left:0;right:0;top:100%;height:64px;background:linear-gradient(var(--cream),rgba(246,241,234,0));pointer-events:none;z-index:-1}
+.bh-top{display:flex;align-items:center;justify-content:space-between;height:44px}
+.bh-in{display:grid;grid-template-columns:minmax(0,1fr)}
+.bh-kick{display:none}
+.bh-h1{font-family:'Fraunces',Georgia,serif;font-weight:600;font-size:clamp(36px,10.6vw,46px);line-height:1.04;letter-spacing:-.012em;margin:14px 0 16px;text-wrap:balance}
+.bh-h1 em{font-style:italic;color:var(--clay-d)}
+.bh-fig{position:relative;margin:0 -16px;aspect-ratio:16/10;overflow:hidden;background:#E9DDCF}
+.bh-fig img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 64%}
+.bh-fig figcaption{position:absolute;right:10px;bottom:10px;padding:3px 9px;border-radius:999px;background:rgba(255,252,248,.82);color:var(--muted);font-size:11.5px;font-weight:500;line-height:1.4;backdrop-filter:blur(6px)}
+.bh-line{font-size:17px;line-height:1.45;color:rgba(38,32,25,.86);margin:16px 0 12px;text-wrap:pretty}
+.bh .price{margin:0 0 16px;justify-self:start}
+.bh-acts{display:grid;gap:12px;justify-items:center}
+.bh-acts .hiwbtn{margin-top:6px}
+.bh-cta{display:flex;align-items:center;justify-content:center;gap:10px;margin:0;padding:19px 24px;font-size:18px}
+.bh-cta svg{width:20px;height:20px;flex:none}
+.bh .hiwbtn{margin:0}
+.bh-small{text-align:center;font-size:14px;color:var(--muted);margin:-2px 0 0}
+/* Where the form starts: a quiet rule, and room above the first question. */
+body.hero-on .page[data-on="massage"] .top{display:none}
+body.hero-on .page[data-on="massage"] .stage{margin-top:0}
+body.hero-on [data-s="massage"] > .hero,
+body.hero-on [data-s="massage"] > .price,
+body.hero-on [data-s="massage"] > .how,
+body.hero-on [data-s="massage"] > .hiwbtn{display:none}
+body.hero-on .s1q{scroll-margin-top:12px;padding-top:26px;margin-top:12px;border-top:1px solid rgba(38,32,25,.12)}
+body.hero-on .s1q h2:focus{outline:none}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+/* Wider than a phone, under 900px: the photo sits in the column, rounded. */
+@media (min-width:481px) and (max-width:899px){.bh-fig{margin:0;border-radius:20px}}
 @media (min-width:900px){
-  .hero{margin:0 0 8px}
-  .how{font-size:17px;line-height:26px;color:var(--ink);max-width:56ch;margin:0 0 18px;text-wrap:balance}
-  .acts{gap:10px;margin:0 0 20px}
-  .acts .hiwbtn{min-height:44px;padding-right:16px;font-size:14px}
-  .wabtn{padding:0 16px 0 12px;font-size:14px;box-shadow:none;transition:background-color .2s,border-color .2s}
-  .wabtn:hover{background:#D7EEE0;border-color:#15803D}
-  .tstrip{display:flex;padding:14px 4px;margin:0 0 28px;background:var(--bg);border-color:var(--line);border-radius:12px}
-  /* Wraps instead of spilling out of the card: the Spanish points are too
-     long for one line between 900 and 1024px (review, 16 Dec). */
-  .tstrip li{flex:1 1 auto;min-width:0;flex-direction:row;gap:8px;padding:0 12px;font-size:14px;font-weight:600;line-height:1.25;text-align:left;white-space:normal;text-wrap:balance}
-  .tstrip svg{width:20px;height:20px;margin:0}
+  .bh{max-width:1120px;width:100%;margin:0 auto;flex:none;padding:40px 20px 48px;background:none}
+  .bh:after{display:none}
+  .bh-top{display:none}
+  .bh-in{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);column-gap:56px;align-items:center;
+    grid-template-areas:". fig" "kick fig" "h1 fig" "line fig" "price fig" "acts fig" ". fig";
+    grid-template-rows:1fr auto auto auto auto auto 1fr}
+  .bh-kick{grid-area:kick;display:flex;align-items:center;gap:10px;font-size:13px;line-height:18px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--action);margin:0 0 16px}
+  .bh-kick:before{content:"";width:28px;height:1px;background:var(--action)}
+  .bh-h1{grid-area:h1;font-size:clamp(48px,5.4vw,64px);line-height:1.05;letter-spacing:-.015em;margin:0 0 20px}
+  .bh-h1 em{color:var(--action)}
+  .bh-fig{grid-area:fig;margin:0;aspect-ratio:4/5;max-height:560px;border-radius:32px;box-shadow:0 30px 80px -20px rgba(158,77,34,.28)}
+  .bh-fig img{object-position:50% 50%}
+  .bh-fig figcaption{right:14px;bottom:14px;font-size:12px}
+  .bh-line{grid-area:line;font-size:19px;line-height:29px;color:var(--muted);max-width:36ch;margin:0 0 18px}
+  .bh .price{grid-area:price;margin:0 0 24px;background:var(--brand-tint);border:0;padding:8px 14px;font-weight:600}
+  .bh-acts{grid-area:acts;display:flex;flex-wrap:wrap;align-items:center;justify-items:start;gap:14px 20px}
+  .bh-acts .hiwbtn{margin:0;order:2}
+  .bh-cta{height:60px;padding:0 34px;font-size:18px;min-width:0}
+  .bh .hiwbtn{background:var(--card);color:var(--ink);border:1px solid var(--control);box-shadow:none;transition:background-color .2s,border-color .2s}
+  .bh .hiwbtn:hover{background:var(--brand-tint);border-color:var(--action)}
+  .bh-small{order:3;flex-basis:100%;text-align:left;font-size:14px;margin:2px 0 0}
+  body.hero-on .s1q{padding-top:0;margin-top:0;border-top:0}
+  .page{scroll-margin-top:64px}
 }
 </style>
 </head>
@@ -545,6 +577,31 @@ body{padding-bottom:var(--consent-h,0px)}
   </div>
 </header>
 
+<!-- BOLD homepage option (16 Dec): the hero above the request form. Words are
+     filled in by paint() in the visitor's language. "Start your request"
+     scrolls to the first question; the form below is the same as /reserve. -->
+<section class="bh" id="bigHero" aria-labelledby="bhTitle">
+  <div class="bh-top">
+    <span class="mark">Massage Club</span>
+    <button class="lang" id="heroLang" type="button">ES</button>
+  </div>
+  <div class="bh-in">
+    <p class="bh-kick" data-t="heroKick"></p>
+    <h1 class="bh-h1" id="bhTitle"><span data-t="heroA"></span> <em data-t="heroB"></em></h1>
+    <figure class="bh-fig">
+      <img id="heroImg" src="/media/home-room.jpg" width="512" height="512" alt="" fetchpriority="high" decoding="async">
+      <figcaption data-t="heroTag"></figcaption>
+    </figure>
+    <p class="bh-line" data-t="heroLine"></p>
+    <p class="price" data-price></p>
+    <div class="bh-acts">
+      <button class="cta bh-cta" id="heroStart" type="button"><span data-t="heroCta"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></button>
+      <p class="bh-small" data-t="heroSmall"></p>
+      <button class="hiwbtn" type="button" data-video="hero"><span class="pl" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="#fff"/></svg></span><span data-t="hiwBtn"></span></button>
+    </div>
+  </div>
+</section>
+
 <div class="page" id="page">
 <div class="app">
   <div class="top">
@@ -559,13 +616,9 @@ body{padding-bottom:var(--consent-h,0px)}
     <!-- 1 · massage. Also the front door: who we are, the price, how it works. -->
     <section class="screen" data-s="massage">
       <h1 class="hero" id="hero" data-t="h1" hidden></h1>
-      <p class="sub how" data-t="how"></p>
       <p class="price" data-price></p>
-      <div class="acts">
-        <button class="hiwbtn" type="button" data-video="top"><span class="pl" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="#fff"/></svg></span><span data-t="hiwBtn"></span></button>
-        <a class="wabtn" id="waTop" target="_blank" rel="noopener noreferrer"><span id="waTopIc"></span><span data-t="waBtn"></span></a>
-      </div>
-      <ul class="tstrip" id="tstrip"></ul>
+      <p class="sub how" data-t="how"></p>
+      <button class="hiwbtn" type="button" data-video="top"><span class="pl" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="#fff"/></svg></span><span data-t="hiwBtn"></span></button>
       <div class="s1q">
         <div class="kicker" data-t="k1"></div>
         <h2 data-t="q1"></h2>
@@ -811,12 +864,14 @@ const once = (event, meta) => { if (fired.has(event)) return; fired.add(event); 
 const T = {
   en: {
     h1: "Book a massage in Madrid", docTitle: "Book a massage in Madrid · Massage Club",
-    how: "Tell us the massage you want. We ask Madrid studios for you and send you the best offer.",
-    // SAFE homepage (16 Dec): the WhatsApp button and the three trust points.
-    waBtn: "WhatsApp us", waOpen: "Hi Massage Club! I'd like help finding a massage in Madrid.",
-    // "Book in English", not "In English": it is the booking that is in
-    // English, never a promise that the studio speaks it (review, 16 Dec).
-    top3: ["Book in English", "We ask the studios", "Pay at the studio"],
+    // BOLD hero (16 Dec option). One honest sentence: "several studios" as in
+    // hiwSteps, nothing booked before the customer's own Yes, paid at the studio.
+    heroKick: "Massage Club · Madrid",
+    heroA: "Your next massage in Madrid,", heroB: "booked for you",
+    heroLine: "We ask several studios for you in Spanish, you tap Yes on the time you want, and you pay at the studio.",
+    heroCta: "Start your request", heroSmall: "Free to use. No account needed.",
+    heroAlt: "A quiet massage room: a massage table with white towels in soft daylight", heroTag: "Illustration",
+    how: "We ask the studios for you. You pay at the studio.",
     trust: ["Professional massage studios only", "We write to the studio in Spanish for you", "Nothing is booked until you tap Yes"],
     foot: [["/studios", "Browse studios"], ["/how-it-works", "How it works"], ["/login", "Sign in"], ["/socios", "Own a studio?"], ["/privacy", "Privacy"]],
     price: "60 min · usually €50 to €85 per person",
@@ -872,9 +927,12 @@ const T = {
   },
   es: {
     h1: "Tu masaje en Madrid", docTitle: "Tu masaje en Madrid · Massage Club",
-    how: "Dinos qué masaje quieres. Preguntamos por ti a centros de Madrid y te mandamos la mejor oferta.",
-    waBtn: "WhatsApp", waOpen: "¡Hola, Massage Club! Me gustaría encontrar un masaje en Madrid.",
-    top3: ["Reserva en tu idioma", "Preguntamos a los centros", "Pagas en el centro"],
+    heroKick: "Massage Club · Madrid",
+    heroA: "Tu próximo masaje en Madrid,", heroB: "te lo reservamos",
+    heroLine: "Preguntamos a varios centros por ti, tocas Sí en la hora que quieras y pagas en el centro.",
+    heroCta: "Empieza tu solicitud", heroSmall: "Gratis y sin registrarte.",
+    heroAlt: "Una sala de masaje tranquila: una camilla con toallas blancas y luz natural suave", heroTag: "Imagen ilustrativa",
+    how: "Preguntamos a los centros por ti. Pagas en el centro.",
     trust: ["Solo centros de masaje profesionales", "Escribimos al centro por ti", "No se reserva nada hasta que tocas Sí"],
     foot: [["/studios", "Ver centros"], ["/how-it-works", "Cómo funciona"], ["/login", "Entrar"], ["/socios", "¿Tienes un centro?"], ["/privacy", "Privacidad"]],
     price: "60 min · normalmente entre 50 y 85 € por persona",
@@ -982,9 +1040,6 @@ const ICONS = {
   user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
   euro: '<path d="M4 10h12"/><path d="M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
-  send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
-  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
-  chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
 };
 const ic = (k) => `<span class="ic" aria-hidden="true">${svg(ICONS[k])}</span>`;
 const hourSvg = (h) => svg(ICONS[h < 13 ? "sunrise" : h < 18 ? "sun" : "moon"]);
@@ -1071,21 +1126,20 @@ function paintChrome() {
 }
 $("back").querySelector(".ic").innerHTML = svg(ICONS.back);
 $("locate").querySelector(".ic").innerHTML = svg(ICONS.pin);
-$("waTopIc").outerHTML = svg(ICONS.chat);
-$("waTop").onclick = () => track("wa_front", { from: "top" });
 
 function paint() {
   document.documentElement.lang = L;
   document.title = t("docTitle");
   $("lang").textContent = L === "es" ? "EN" : "ES";
   $("lang").setAttribute("aria-label", L === "es" ? "English" : "Español");
+  $("heroLang").textContent = L === "es" ? "EN" : "ES";
+  $("heroLang").setAttribute("aria-label", L === "es" ? "English" : "Español");
+  $("heroImg").alt = t("heroAlt");
   document.querySelectorAll("[data-t]").forEach((el) => { const v = T[L][el.dataset.t]; if (typeof v === "string") el.textContent = v; });
   document.querySelectorAll("[data-ph]").forEach((el) => { el.placeholder = t(el.dataset.ph); });
   $("otherIn").setAttribute("aria-label", t("otherLabel"));
   document.querySelectorAll("[data-price]").forEach((el) => { el.innerHTML = `${EURO}<span>${esc(t("price"))}</span>`; });
   $("trust").innerHTML = t("trust").map((x) => `<li>${CHECK}<span>${esc(x)}</span></li>`).join("");
-  $("waTop").href = `https://wa.me/${BOT}?text=${encodeURIComponent(t("waOpen"))}`;
-  $("tstrip").innerHTML = t("top3").map((x, i) => `<li>${svg(ICONS[["languages", "send", "wallet"][i]])}<span>${esc(x)}</span></li>`).join("");
   $("hiwSteps").innerHTML = t("hiwSteps").map(([a, b]) => `<li><div><b>${esc(a)}</b><small>${esc(b)}</small></div></li>`).join("");
   $("vmodal").setAttribute("aria-label", t("hiwLabel"));
   $("vclose").setAttribute("aria-label", t("hiwClose"));
@@ -1206,6 +1260,7 @@ $("cbar").onclick = (e) => {
 if (typeof ResizeObserver !== "undefined") new ResizeObserver(setConsentH).observe($("cbar"));
 
 const seen = new Set();
+let heroDone = false;
 function show(i, backwards) {
   cur = i;
   const name = ORDER[i];
@@ -1223,6 +1278,11 @@ function show(i, backwards) {
   // Only people who came from the website see the headline: the bot's
   // customers already know who we are.
   $("hero").hidden = SRC === "wa";
+  // The big hero (BOLD option): first screen only, until the visitor moves on.
+  if (name !== "massage") heroDone = true;
+  const heroOn = SRC !== "wa" && !heroDone;
+  $("bigHero").hidden = !heroOn;
+  document.body.classList.toggle("hero-on", heroOn);
   // The phone's Back gesture steps back through the questions (one history
   // entry sits on top while the visitor is past screen 1; see popstate).
   // The sent screen never adds one, so Back from it cannot resend.
@@ -1246,6 +1306,19 @@ window.addEventListener("popstate", () => {
 $("back").onclick = () => { if (armed) history.back(); else show(Math.max(0, cur - 1), true); };
 const setLang = (l) => { L = l; try { localStorage.setItem("mm-lang", L); } catch {} paint(); };
 $("lang").onclick = () => setLang(L === "es" ? "en" : "es");
+$("heroLang").onclick = () => setLang(L === "es" ? "en" : "es");
+// "Start your request": down to the first question (phones), or to the form
+// card under the site header (900px and up). Focus goes to the question.
+$("heroStart").onclick = () => {
+  once("hero_start_tap");
+  const desk = (() => { try { return matchMedia("(min-width:900px)").matches; } catch { return false; } })();
+  const still = (() => { try { return matchMedia("(prefers-reduced-motion:reduce)").matches; } catch { return false; } })();
+  const q = document.querySelector('[data-s="massage"] .s1q');
+  (desk ? $("page") : q).scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  const h = q.querySelector("h2");
+  h.setAttribute("tabindex", "-1");
+  h.focus({ preventScroll: true });
+};
 
 // How it works: the film in a sheet. Its file is fetched the first time the
 // sheet opens, never before. Esc, the close button or a tap outside close it.
