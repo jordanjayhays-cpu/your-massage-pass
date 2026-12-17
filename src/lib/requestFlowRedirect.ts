@@ -2,8 +2,13 @@ import { useEffect, type ReactElement, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
 /**
- * One front door: "/", "/start", "/book" and "/booking" open the request flow
+ * The old wizard pages "/start", "/book" and "/booking" open the request flow
  * at /reserve (public/go.html through the vercel.json rewrite).
+ *
+ * "/" is the landing page again (Login.tsx, Jordan, 17 Dec): it is not
+ * redirected, and its Book button opens /reserve through requestFlowHref()
+ * below, with src=home and the visitor's query (gclid, utm_*, lang). From
+ * 2 Nov to 17 Dec "/" was redirected here too.
  *
  * KEEP IN SYNC with the inline redirect script in index.html (right after the
  * viewport meta). That script runs before the bundle on a full page load; this
@@ -13,7 +18,6 @@ import { useLocation } from "react-router-dom";
 
 /** Path (without trailing slash) to the `src` value go.html reports. */
 const PATH_SRC: Record<string, string> = {
-  "/": "home",
   "/start": "start",
   "/book": "book",
   "/booking": "book",
@@ -71,21 +75,58 @@ export function requestFlowTarget(
   const params = new URLSearchParams(search || "");
   if (params.get("stay") === "1") return null;
 
+  // Only while "/" is in PATH_SRC (2 Nov to 17 Dec): sign-in links and
+  // signed-in visitors kept Login. Kept so "/" can be mapped again safely.
   if (p === "/") {
     if (AUTH_HASH.test(hash || "")) return null;
     if (AUTH_QUERY_KEYS.some((k) => params.has(k))) return null;
     if (hasSession) return null;
   }
 
-  // A valid src wins ("IG" and "ig_bio" count as "ig" and "ig-bio"); a
-  // missing or invalid one becomes where the visitor landed.
-  let src = (params.get("src") || "").toLowerCase().replace(/_/g, "-");
-  if (!SRC_RE.test(src)) {
-    const fromAd = AD_CLICK_KEYS.some((k) => params.get(k));
-    src = fromAd ? "google" : mapped;
-  }
-  params.set("src", src);
+  params.set("src", srcFor(params, mapped));
   return "/reserve?" + params.toString();
+}
+
+/**
+ * The src go.html should report. A valid src wins ("IG" and "ig_bio" count as
+ * "ig" and "ig-bio"); a missing or invalid one becomes "google" for a Google
+ * Ads click, else `landed` (where the visitor landed).
+ */
+function srcFor(params: URLSearchParams, landed: string): string {
+  const src = (params.get("src") || "").toLowerCase().replace(/_/g, "-");
+  if (SRC_RE.test(src)) return src;
+  return AD_CLICK_KEYS.some((k) => params.get(k)) ? "google" : landed;
+}
+
+/**
+ * The /reserve address for a button on one of our pages (the landing's Book
+ * button). The page's own query travels along (lang, nt, utm_*, gclid, so a
+ * Google Ads visitor who lands on "/" and taps Book still counts as
+ * src=google), with src set by the same rules as the redirect. Sign-in
+ * tokens and the page's own switches (?stay, ?create) stay behind.
+ *
+ * On /reserve document.referrer is our own landing, so the site the visitor
+ * came from (`referrer`, when its host is not `ownHost`) travels as
+ * ref=<host>: go.html reads it as the referrer and takes it out of the
+ * address bar before anything is tracked. The hop from "/" did the same
+ * through "mc_hop" until 17 Dec. Host only, never the path.
+ */
+export function requestFlowHref(search: string, landed: string, referrer = "", ownHost = ""): string {
+  const params = new URLSearchParams(search || "");
+  for (const k of [...AUTH_QUERY_KEYS, "stay", "create"]) params.delete(k);
+  params.set("src", srcFor(params, landed));
+  const from = referrerHost(referrer);
+  if (from && from !== (ownHost || "").toLowerCase() && !params.has("ref")) params.set("ref", from);
+  return "/reserve?" + params.toString();
+}
+
+/** The host of a referrer URL, or "" when there is none or it does not parse. */
+function referrerHost(referrer: string): string {
+  try {
+    return referrer ? new URL(referrer).hostname.toLowerCase().slice(0, 120) : "";
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -114,7 +155,7 @@ export function currentRequestFlowTarget(pathname: string, search: string, hash:
 /**
  * Full page load of the request flow for the current route. Renders nothing
  * while it leaves; `replace` so Back skips the hop. When the rules say stay
- * (Lovable preview, ?stay=1, a sign-in link on "/"), it renders `fallback`.
+ * (Lovable preview, ?stay=1, another host), it renders `fallback`.
  */
 export function RequestFlowRedirect({ fallback = null }: { fallback?: ReactNode }) {
   const { pathname, search, hash } = useLocation();

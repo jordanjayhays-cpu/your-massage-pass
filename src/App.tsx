@@ -52,13 +52,15 @@ import { MASSAGE_TYPE_SLUGS } from "./lib/massageTypes";
 import { RequestFlowRedirect } from "./lib/requestFlowRedirect";
 
 /**
- * "/" opens the request flow (/reserve). Login stays here only for sign-in
- * links (Supabase tokens in the URL), signed-in visitors (Login forwards them
- * on), ?stay=1 and Lovable previews. Rules: src/lib/requestFlowRedirect.ts,
- * kept in sync with the inline script in index.html.
+ * "/" is the landing page (Login: "Your first massage in Madrid"), the
+ * homepage again since 17 Dec (Jordan). Its Book button opens the request
+ * flow at /reserve with src=home (requestFlowHref). Sign-in links and
+ * signed-in visitors are handled by Login itself. From 2 Nov to 17 Dec "/"
+ * was redirected to /reserve (src/lib/requestFlowRedirect.ts and the inline
+ * script in index.html still redirect /start, /book and /booking).
  */
 function HomeEntry() {
-  return <RequestFlowRedirect fallback={<Login />} />;
+  return <Login />;
 }
 
 /**

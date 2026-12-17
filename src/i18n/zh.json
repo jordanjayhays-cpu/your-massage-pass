@@ -660,10 +660,11 @@
         "title2": "第一次按摩",
         "title3": "体验",
         "imageAlt": "宁静的马德里按摩工作室",
-        "studiosCount": "遍布马德里的 {{studios}} 多家工作室",
+        "imageTag": "示意图",
+        "studiosCount": "马德里各区的工作室",
         "payAtStudio": "到店支付",
-        "description": "{{studios}} 多家显示真实价格的工作室，全程中文。我们用西班牙语替您询问工作室。您到店付款。",
-        "ctaNote": "无需注册即可浏览。免收预订费。您直接向工作室付款。"
+        "description": "我们用西班牙语替您询问马德里的工作室，并把最优报价发给您。",
+        "ctaNote": "无需注册。免收预订费。您到店付款。"
       },
       "newInMadrid": {
         "eyebrow": "新来马德里",
@@ -675,13 +676,13 @@
         "browse": "预订按摩",
         "google": "使用 Google 继续",
         "ownStudio": "拥有按摩工作室？",
-        "listFree": "免费入驻"
+        "listFree": "登记您的工作室"
       },
       "howItWorks": {
         "title": "运作方式",
         "step1": {
-          "title": "按街区 (Barrio) 浏览",
-          "subtitle": "Chamberí、Chueca、Salamanca、Malasaña。真实的服务与价格，中文呈现。"
+          "title": "告诉我们您的需求",
+          "subtitle": "按摩类型、日期和区域，例如 Chamberí、Chueca、Salamanca 或 Malasaña。"
         },
         "step2": {
           "title": "由您选择时间",
@@ -693,14 +694,14 @@
         }
       },
       "trust": {
-        "line1": "我们不从您的按摩费用中抽取分成。您看到的价格就是工作室的实价。",
+        "line1": "不收预订费。您按报价中的价格直接向工作室付款。",
         "line2": "我们不保证按摩师会说中文。有些会，有些不会。我们保证的是，您在预订过程中不需要会西班牙语。",
-        "line3": "这里的每一家工作室都是我们亲手寻找、核实并收录的真实场所。"
+        "line3": "如果没有工作室能在您想要的时间接待，我们会如实告诉您，并建议可行的方案。"
       },
       "studioCard": {
         "label": "面向工作室",
-        "title": "拥有一家工作室？您可能已被列入目录。",
-        "subtitle": "我们已为 50 多家马德里工作室建立了页面。认领您的页面以管理照片、服务和营业时间，并直接接收预订。免费，无排他性协议。",
+        "title": "拥有一家工作室？您可能已在目录中。",
+        "subtitle": "认领您的页面，管理照片、服务和营业时间，并通过 Massage Club 接收预订请求。无月费，无合同。",
         "button": "认领您的工作室"
       },
       "saveDetails": {

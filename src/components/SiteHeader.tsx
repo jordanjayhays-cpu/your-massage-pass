@@ -55,8 +55,9 @@ export function SiteHeader({ className = "" }: { className?: string }) {
       )}
     >
       <div className="max-w-page mx-auto px-5 h-full flex items-center justify-between gap-6">
-        {/* A plain link on purpose: on book.massageclub.io "/" opens the request
-            flow (/reserve, a page outside the router), so a full load is needed. */}
+        {/* A plain link on purpose: "/" is the landing page again (17 Dec), and
+            a full load keeps it working from /reserve and the other pages
+            outside the router. */}
         <a
           href="/"
           aria-label={t.home}
