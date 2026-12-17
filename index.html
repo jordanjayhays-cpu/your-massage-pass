@@ -3,8 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- One front door: "/", "/start", "/book" and "/booking" open the request
-         flow at /reserve (public/go.html) before the 2 MB bundle loads.
+    <!-- The old wizard pages "/start", "/book" and "/booking" open the request
+         flow at /reserve (public/go.html) before the 2 MB bundle loads. "/" is
+         the landing page again (Jordan, 17 Dec): not redirected; its Book
+         button opens /reserve with src=home.
          KEEP IN SYNC with requestFlowTarget() in src/lib/requestFlowRedirect.ts,
          which applies the same rules to client-side navigations. ES5 only. -->
     <script>
@@ -12,7 +14,7 @@
         try {
           var l = window.location;
           var p = l.pathname.replace(/\/+$/, '') || '/';
-          var map = { '/': 'home', '/start': 'start', '/book': 'book', '/booking': 'book' };
+          var map = { '/start': 'start', '/book': 'book', '/booking': 'book' };
           var mapped = Object.prototype.hasOwnProperty.call(map, p) ? map[p] : null;
           if (!mapped) return;
           if (l.hostname.indexOf('lovable') !== -1) return;
@@ -21,6 +23,8 @@
           if (l.hostname.indexOf('book.') !== 0 && l.hostname !== 'localhost' && l.hostname !== '127.0.0.1') return;
           var q = new URLSearchParams(l.search);
           if (q.get('stay') === '1') return;
+          // Only while "/" is in the map (2 Nov to 17 Dec). Kept so "/" can
+          // be mapped again safely.
           if (p === '/') {
             // Supabase sign-in links land on "/": leave them to Login.
             if (/access_token|refresh_token|error_description|type=(signup|magiclink|recovery|invite)/.test(l.hash)) return;
@@ -35,7 +39,7 @@
           var s = (q.get('src') || '').toLowerCase().replace(/_/g, '-');
           if (!/^[a-z0-9-]{1,20}$/.test(s)) s = (q.get('gclid') || q.get('gbraid') || q.get('wbraid')) ? 'google' : mapped;
           q.set('src', s);
-          // After the hop document.referrer is our own "/", so the real one
+          // After the hop document.referrer is our own page, so the real one
           // and the landing path travel in sessionStorage (go.html reads and
           // removes "mc_hop"). Blocked storage only loses the referrer.
           try {

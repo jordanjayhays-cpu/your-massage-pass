@@ -660,10 +660,11 @@
         "title2": "massage",
         "title3": "in Madrid",
         "imageAlt": "Calm Madrid massage studio",
-        "studiosCount": "{{studios}}+ studios across Madrid",
+        "imageTag": "Illustration",
+        "studiosCount": "Studios across Madrid",
         "payAtStudio": "Pay at studio",
-        "description": "{{studios}}+ studios with real prices, in English. We ask the studios for you in Spanish. You pay at the studio.",
-        "ctaNote": "No account needed to look. No booking fee. You pay the studio directly."
+        "description": "We ask Madrid studios for you in Spanish and send you the best offer. You pay at the studio.",
+        "ctaNote": "No account needed. No booking fee. You pay at the studio."
       },
       "newInMadrid": {
         "eyebrow": "New in Madrid",
@@ -675,13 +676,13 @@
         "browse": "Book a massage",
         "google": "Continue with Google",
         "ownStudio": "Own a massage studio?",
-        "listFree": "List it free"
+        "listFree": "List your studio"
       },
       "howItWorks": {
         "title": "How it works",
         "step1": {
-          "title": "Browse by barrio",
-          "subtitle": "Chamberí, Chueca, Salamanca, Malasaña. Real services, real prices, in English."
+          "title": "Tell us what you want",
+          "subtitle": "The massage, the day and the area, such as Chamberí, Chueca, Salamanca or Malasaña."
         },
         "step2": {
           "title": "You pick the time",
@@ -693,14 +694,14 @@
         }
       },
       "trust": {
-        "line1": "We don't take a cut of your massage. The prices you see are the studio's own.",
+        "line1": "There is no booking fee. You pay the studio directly, at the price in your offer.",
         "line2": "We won't promise your therapist speaks English. Some do, some don't. What we promise is that booking the appointment doesn't need Spanish.",
-        "line3": "Every studio here is a real place we found, checked and listed by hand."
+        "line3": "If no studio can do your time, we tell you honestly and suggest what can work."
       },
       "studioCard": {
         "label": "For studios",
-        "title": "Own a studio? You're probably already listed.",
-        "subtitle": "We built pages for 50+ Madrid studios. Claim yours to manage photos, services and hours, and take bookings directly. Free, no exclusivity.",
+        "title": "Own a studio? You may already be listed.",
+        "subtitle": "Claim your page to manage photos, services and hours, and get booking requests through Massage Club. No monthly fee, no contract.",
         "button": "Claim your studio"
       },
       "saveDetails": {

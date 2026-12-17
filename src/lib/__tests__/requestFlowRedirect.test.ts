@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import vm from "node:vm";
-import { requestFlowTarget } from "../requestFlowRedirect";
+import { requestFlowHref, requestFlowTarget } from "../requestFlowRedirect";
 
 const HOST = "book.massageclub.io";
 
@@ -12,30 +12,35 @@ const target = (url: string, opts: { host?: string; session?: boolean } = {}) =>
 };
 
 describe("requestFlowTarget", () => {
-  it("sends / to the request flow with src=home", () => {
-    expect(target("/")).toBe("/reserve?src=home");
+  it("leaves / to the landing page (Jordan, 17 Dec), whatever the query", () => {
+    expect(target("/")).toBeNull();
+    expect(target("/?lang=es&utm_source=ig")).toBeNull();
+    expect(target("/?gclid=x")).toBeNull();
+    expect(target("/?src=wa")).toBeNull();
+    expect(target("/", { host: "localhost" })).toBeNull();
+    expect(target("/", { host: "book.localhost" })).toBeNull();
   });
 
   it("keeps every query parameter and adds src", () => {
-    const t = target("/?lang=es&utm_source=ig");
-    expect(t).toBe("/reserve?lang=es&utm_source=ig&src=home");
+    const t = target("/start?lang=es&utm_source=ig");
+    expect(t).toBe("/reserve?lang=es&utm_source=ig&src=start");
     const p = new URLSearchParams(t!.split("?")[1]);
     expect(p.get("lang")).toBe("es");
     expect(p.get("utm_source")).toBe("ig");
   });
 
   it("keeps lang and nt in order", () => {
-    expect(target("/?lang=es&nt=1")).toBe("/reserve?lang=es&nt=1&src=home");
+    expect(target("/book?lang=es&nt=1")).toBe("/reserve?lang=es&nt=1&src=book");
   });
 
   it("labels Google Ads clicks src=google", () => {
-    expect(target("/?gclid=x")).toBe("/reserve?gclid=x&src=google");
+    expect(target("/start?gclid=x")).toBe("/reserve?gclid=x&src=google");
     expect(target("/start?gbraid=y")).toBe("/reserve?gbraid=y&src=google");
     expect(target("/book?wbraid=z")).toBe("/reserve?wbraid=z&src=google");
   });
 
   it("never overwrites an existing src", () => {
-    expect(target("/?src=wa")).toBe("/reserve?src=wa");
+    expect(target("/start?src=wa")).toBe("/reserve?src=wa");
   });
 
   it("maps /start, /book and /booking, with or without a trailing slash", () => {
@@ -60,9 +65,8 @@ describe("requestFlowTarget", () => {
     expect(target("/?error=access_denied")).toBeNull();
   });
 
-  it("keeps a signed-in visitor on Login", () => {
+  it("the old wizard pages leave even for a signed-in visitor", () => {
     expect(target("/", { session: true })).toBeNull();
-    // The session rule is for "/" only: the old wizard pages always leave.
     expect(target("/book", { session: true })).toBe("/reserve?src=book");
   });
 
@@ -75,28 +79,60 @@ describe("requestFlowTarget", () => {
   });
 
   it("stays with ?stay=1", () => {
-    expect(target("/?stay=1")).toBeNull();
+    expect(target("/start?stay=1")).toBeNull();
     expect(target("/book?stay=1")).toBeNull();
   });
 
   it("only leaves on the booking host and local previews", () => {
-    // On every other host "/" is the marketing Home (App.tsx).
-    expect(target("/", { host: "your-massage-pass.vercel.app" })).toBeNull();
+    expect(target("/book", { host: "your-massage-pass.vercel.app" })).toBeNull();
     expect(target("/start", { host: "massageclub.io" })).toBeNull();
-    expect(target("/", { host: "localhost" })).toBe("/reserve?src=home");
-    expect(target("/", { host: "book.localhost" })).toBe("/reserve?src=home");
+    expect(target("/start", { host: "localhost" })).toBe("/reserve?src=start");
+    expect(target("/book", { host: "book.localhost" })).toBe("/reserve?src=book");
   });
 
   it("cleans a hand-typed src and replaces an invalid one", () => {
-    expect(target("/?src=IG")).toBe("/reserve?src=ig");
-    expect(target("/?src=ig_bio&lang=es")).toBe("/reserve?src=ig-bio&lang=es");
+    expect(target("/start?src=IG")).toBe("/reserve?src=ig");
+    expect(target("/start?src=ig_bio&lang=es")).toBe("/reserve?src=ig-bio&lang=es");
     expect(target("/start?src=not%20valid")).toBe("/reserve?src=start");
-    expect(target("/?src=x.y&gclid=1")).toBe("/reserve?src=google&gclid=1");
+    expect(target("/book?src=x.y&gclid=1")).toBe("/reserve?src=google&gclid=1");
   });
 
   it("stays on Lovable previews", () => {
-    expect(target("/", { host: "abc.lovableproject.com" })).toBeNull();
+    expect(target("/book", { host: "abc.lovableproject.com" })).toBeNull();
     expect(target("/start", { host: "id-preview--abc.lovable.app" })).toBeNull();
+  });
+});
+
+/** The landing's Book button (Login.tsx) on "/" and /login. */
+describe("requestFlowHref", () => {
+  it("opens /reserve with src=home", () => {
+    expect(requestFlowHref("", "home")).toBe("/reserve?src=home");
+    expect(requestFlowHref("?", "login")).toBe("/reserve?src=login");
+  });
+
+  it("carries lang, nt and utm_* through", () => {
+    expect(requestFlowHref("?lang=es&nt=1", "home")).toBe("/reserve?lang=es&nt=1&src=home");
+    expect(requestFlowHref("?utm_source=ig&utm_campaign=dec", "home")).toBe("/reserve?utm_source=ig&utm_campaign=dec&src=home");
+  });
+
+  it("a Google Ads visitor who landed on / still counts as src=google", () => {
+    expect(requestFlowHref("?gclid=x", "home")).toBe("/reserve?gclid=x&src=google");
+    expect(requestFlowHref("?gbraid=y&utm_source=google", "home")).toBe("/reserve?gbraid=y&utm_source=google&src=google");
+    expect(requestFlowHref("?wbraid=z", "home")).toBe("/reserve?wbraid=z&src=google");
+  });
+
+  it("keeps a valid src and cleans a hand-typed one", () => {
+    expect(requestFlowHref("?src=wa", "home")).toBe("/reserve?src=wa");
+    expect(requestFlowHref("?src=IG", "home")).toBe("/reserve?src=ig");
+    expect(requestFlowHref("?src=ig_bio", "home")).toBe("/reserve?src=ig-bio");
+    expect(requestFlowHref("?src=x.y", "home")).toBe("/reserve?src=home");
+    expect(requestFlowHref("?src=x.y&gclid=1", "home")).toBe("/reserve?src=google&gclid=1");
+  });
+
+  it("leaves sign-in tokens and the page's own switches behind", () => {
+    expect(requestFlowHref("?code=abc&lang=es", "home")).toBe("/reserve?lang=es&src=home");
+    expect(requestFlowHref("?token=a&token_hash=b&error=c", "home")).toBe("/reserve?src=home");
+    expect(requestFlowHref("?create=1&stay=1&lang=es", "login")).toBe("/reserve?lang=es&src=login");
   });
 });
 
@@ -142,6 +178,11 @@ describe("index.html inline redirect matches requestFlowTarget", () => {
     ["/?lang=es&nt=1"],
     ["/?gclid=x"],
     ["/?src=wa"],
+    ["/start?lang=es&utm_source=ig"],
+    ["/book?lang=es&nt=1"],
+    ["/start?gclid=x"],
+    ["/book?gbraid=y"],
+    ["/booking?src=wa"],
     ["/start"],
     ["/book/"],
     ["/booking"],
@@ -159,10 +200,16 @@ describe("index.html inline redirect matches requestFlowTarget", () => {
     ["/", { host: "abc.lovableproject.com" }],
     ["/", { host: "your-massage-pass.vercel.app" }],
     ["/", { host: "localhost" }],
+    ["/start", { host: "localhost" }],
+    ["/book", { host: "book.localhost" }],
+    ["/start", { host: "abc.lovableproject.com" }],
+    ["/book", { host: "your-massage-pass.vercel.app" }],
+    ["/book?stay=1"],
     ["/?src=IG"],
-    ["/?src=ig_bio&lang=es"],
+    ["/start?src=IG"],
+    ["/start?src=ig_bio&lang=es"],
     ["/start?src=not%20valid"],
-    ["/?src=x.y&gclid=1"],
+    ["/book?src=x.y&gclid=1"],
   ];
 
   it.each(cases)("%s", (url, opts = {}) => {

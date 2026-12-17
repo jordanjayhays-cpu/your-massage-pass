@@ -660,10 +660,11 @@
         "title2": "massage",
         "title3": "à Madrid",
         "imageAlt": "Studio de massage calme à Madrid",
-        "studiosCount": "Plus de {{studios}} studios à travers Madrid",
+        "imageTag": "Illustration",
+        "studiosCount": "Des studios dans tout Madrid",
         "payAtStudio": "Paiement au studio",
-        "description": "Plus de {{studios}} studios avec les prix réels, en français. Nous écrivons aux studios en espagnol pour vous. Vous payez au studio.",
-        "ctaNote": "Pas de compte nécessaire pour consulter. Pas de frais de réservation. Vous payez directement le studio."
+        "description": "Nous contactons pour vous des studios de Madrid, en espagnol, et vous envoyons la meilleure offre. Vous payez au studio.",
+        "ctaNote": "Pas besoin de compte. Pas de frais de réservation. Vous payez au studio."
       },
       "newInMadrid": {
         "eyebrow": "Nouveau à Madrid",
@@ -675,13 +676,13 @@
         "browse": "Réserver un massage",
         "google": "Continuer avec Google",
         "ownStudio": "Vous possédez un studio de massage ?",
-        "listFree": "Inscrivez-le gratuitement"
+        "listFree": "Inscrivez votre studio"
       },
       "howItWorks": {
         "title": "Comment ça marche",
         "step1": {
-          "title": "Parcourez par quartier (barrio)",
-          "subtitle": "Chamberí, Chueca, Salamanca, Malasaña. De vrais services, de vrais prix, en français."
+          "title": "Dites-nous ce que vous voulez",
+          "subtitle": "Le massage, le jour et le quartier, par exemple Chamberí, Chueca, Salamanca ou Malasaña."
         },
         "step2": {
           "title": "Vous choisissez l'horaire",
@@ -693,14 +694,14 @@
         }
       },
       "trust": {
-        "line1": "Nous ne prenons aucune commission sur votre massage. Les prix affichés sont ceux du studio.",
+        "line1": "Aucuns frais de réservation. Vous payez directement le studio, au prix de votre offre.",
         "line2": "Nous ne garantissons pas que votre thérapeute parle français. Certains le font, d'autres non. Ce que nous promettons, c'est que la prise de rendez-vous ne nécessite pas de parler espagnol.",
-        "line3": "Chaque studio présent ici est un lieu réel que nous avons trouvé, vérifié et ajouté à la main."
+        "line3": "Si aucun studio n'est disponible à votre horaire, nous vous le disons franchement et vous proposons ce qui est possible."
       },
       "studioCard": {
         "label": "Pour les studios",
-        "title": "Vous possédez un studio ? Vous y figurez sûrement déjà.",
-        "subtitle": "Nous avons créé des pages pour plus de 50 studios à Madrid. Revendiquez le vôtre pour gérer vos photos, vos services, vos horaires et recevoir des réservations directes. Gratuit et sans exclusivité.",
+        "title": "Vous possédez un studio ? Vous y figurez peut-être déjà.",
+        "subtitle": "Revendiquez votre page pour gérer vos photos, vos services et vos horaires, et recevoir des demandes de réservation via Massage Club. Sans abonnement mensuel, sans contrat.",
         "button": "Revendiquer votre studio"
       },
       "saveDetails": {

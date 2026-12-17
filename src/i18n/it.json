@@ -660,10 +660,11 @@
         "title2": "massaggio",
         "title3": "a Madrid",
         "imageAlt": "Tranquillo centro massaggi a Madrid",
-        "studiosCount": "Oltre {{studios}} centri in tutta Madrid",
+        "imageTag": "Illustrazione",
+        "studiosCount": "Centri in tutta Madrid",
         "payAtStudio": "Paga in sede",
-        "description": "Oltre {{studios}} centri con prezzi reali, in italiano. Chiediamo noi agli studi in spagnolo. Paghi in sede.",
-        "ctaNote": "Nessun account necessario per curiosare. Nessuna commissione di prenotazione. Paghi direttamente in sede."
+        "description": "Chiediamo noi ai centri di Madrid, in spagnolo, e ti mandiamo l'offerta migliore. Paghi in sede.",
+        "ctaNote": "Nessun account necessario. Nessuna commissione di prenotazione. Paghi in sede."
       },
       "newInMadrid": {
         "eyebrow": "Nuovo a Madrid",
@@ -675,13 +676,13 @@
         "browse": "Prenota un massaggio",
         "google": "Continua con Google",
         "ownStudio": "Gestisci un centro massaggi?",
-        "listFree": "Inseriscilo gratis"
+        "listFree": "Inserisci il tuo centro"
       },
       "howItWorks": {
         "title": "Come funziona",
         "step1": {
-          "title": "Esplora per quartiere",
-          "subtitle": "Chamberí, Chueca, Salamanca, Malasaña. Servizi reali, prezzi reali, in italiano."
+          "title": "Dicci cosa desideri",
+          "subtitle": "Il massaggio, il giorno e la zona, per esempio Chamberí, Chueca, Salamanca o Malasaña."
         },
         "step2": {
           "title": "Scegli tu l'orario",
@@ -693,14 +694,14 @@
         }
       },
       "trust": {
-        "line1": "Non tratteniamo commissioni sul tuo massaggio. I prezzi che vedi sono quelli originali del centro.",
+        "line1": "Nessuna commissione di prenotazione. Paghi direttamente il centro, al prezzo della tua offerta.",
         "line2": "Non garantiamo che il terapista parli italiano. Alcuni lo fanno, altri no. Quello che garantiamo è che per prenotare l'appuntamento non serve conoscere lo spagnolo.",
-        "line3": "Ogni centro presente qui è un luogo reale che abbiamo trovato, verificato e inserito manualmente."
+        "line3": "Se nessun centro può all'orario che vuoi, te lo diciamo chiaramente e ti proponiamo cosa è possibile."
       },
       "studioCard": {
         "label": "Per gli studi",
-        "title": "Hai uno studio? Probabilmente sei già in elenco.",
-        "subtitle": "Abbiamo creato pagine per oltre 50 studi di Madrid. Rivendica la tua per gestire foto, servizi e orari, e ricevere prenotazioni dirette. Gratuito, senza esclusiva.",
+        "title": "Hai uno studio? Forse sei già in elenco.",
+        "subtitle": "Rivendica la tua pagina per gestire foto, servizi e orari, e ricevere richieste di prenotazione tramite Massage Club. Nessun canone mensile, nessun contratto.",
         "button": "Rivendica il tuo studio"
       },
       "saveDetails": {

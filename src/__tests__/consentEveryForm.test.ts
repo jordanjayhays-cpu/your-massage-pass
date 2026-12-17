@@ -20,7 +20,7 @@ const ASKS = /\b(ConsentQuestion|MarketingOptInCard|ConsentSaveView)\b/;
 
 /** Files that take an email or phone but are not a customer booking or signup path. */
 const NOT_A_BOOKING_PATH: Record<string, string> = {
-  "src/app/screens/Login.tsx": "sign in to an existing account",
+  "src/app/screens/Login.tsx": "the landing at \"/\" (17 Dec): sign in, or create a profile, by email code or Google; no booking and no offers promised. Its Book button opens /reserve, which asks. The \"Save details for faster booking\" lead form was removed 17 Dec",
   "src/app/screens/PartnerLogin.tsx": "studio staff sign in",
   "src/app/screens/PartnerResetPassword.tsx": "studio staff password reset",
   "src/app/screens/PartnerOnboarding.tsx": "studio sign-up (a business, not a customer)",

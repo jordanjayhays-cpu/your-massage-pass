@@ -1,12 +1,12 @@
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Mail, User, ChevronRight, MessageCircle, Search, CalendarCheck, Sparkles, MapPin, ArrowRight, Loader2, Check } from "lucide-react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Mail, User, MessageCircle, Search, CalendarCheck, Sparkles, MapPin, ArrowRight, Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { saveLead, supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 import { LanguageFlagToggle } from "@/components/LanguageFlagToggle";
 import { useTranslation } from "react-i18next";
-import { useStudioCount } from "@/lib/studioCount";
+import { requestFlowHref } from "@/lib/requestFlowRedirect";
 import { trackAccountCreatedConversion, isFreshlyCreatedUser } from "@/lib/adsConversion";
 import { trackFunnel } from "@/lib/funnel";
 
@@ -21,8 +21,12 @@ export function getStoredUser() {
   } catch { return null; }
 }
 
-const HERO_IMG =
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuDxeaNyLnXkeBT2dbpMX2zYNIXLilfjVHy2-ZYdxxt-Qz96RWXVq8ByRIFbypkRZAFsvCYxOUnaj7G0ehW0VPaxP8RE0nks98I9JHL5vxlzFO8kSNuYBqf7wSkzD54uJ3PIN5137TDMdzYAkcbmQPLOi3N4Mlkt8VMgYCPUThkf5Um1vQ4HcYfR17UMpgGa0FTsHTlyXvD5STZOzFyet02k1u8FhrOLN2JiHK8_1dsZNOF_D_oZXuxWZj7hXSJr2j8I4jsAuy49e3mK";
+/**
+ * The 31 Oct photo: a Google Stitch image (AI), not a studio on Massage Club,
+ * so it carries an "Illustration" tag. Served from our own copy (the same
+ * image public/go.html uses) instead of the Google-hosted original.
+ */
+const HERO_IMG = "/media/home-room.jpg";
 
 // Editorial spa aesthetic: warm sand palette + Instrument Serif display
 const FONT_CSS = "https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Work+Sans:wght@400;500;600&display=swap";
@@ -87,14 +91,13 @@ const DESK_AUTH_W = "min-[900px]:max-w-[440px]";
 
 export default function Login() {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: "app.login" });
-  const studioCount = useStudioCount();
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
   const [searchParams] = useSearchParams();
   const createMode = searchParams.get("create") === "1";
-  const [step, setStep] = useState<"choice" | "name" | "email">("choice");
-  const [name, setName] = useState(getStoredUser()?.name ?? "");
-  const [email, setEmail] = useState(getStoredUser()?.email ?? "");
-  const [loading, setLoading] = useState(false);
+  // The Book button opens the request flow (/reserve, public/go.html) with
+  // the visitor's query and src=home on "/" (src=login on /login).
+  const reserveHref = requestFlowHref(search, pathname === "/" ? "home" : "login");
 
   // Email code (OTP) sign-in
   const [otpEmail, setOtpEmail] = useState(getStoredUser()?.email ?? "");
@@ -206,14 +209,6 @@ export default function Login() {
     }
   };
 
-  const handleEmailContinue = async () => {
-    if (!email.includes("@")) {
-      toast.error(t("toasts.invalidEmail"));
-      return;
-    }
-    setStep("name");
-  };
-
   const handleGoogle = async () => {
     trackFunnel("account_signin", { how: "google" });
     const { error } = await supabase.auth.signInWithOAuth({
@@ -223,99 +218,12 @@ export default function Login() {
     if (error) toast.error(t("toasts.googleError"));
   };
 
-
-  const handleFinalContinue = async () => {
-    if (!name.trim()) {
-      toast.error(t("toasts.missingName"));
-      return;
-    }
-    setLoading(true);
-    const user = { name: name.trim(), email: email.trim() };
-    localStorage.setItem(USER_KEY, JSON.stringify(user));
-    await saveLead(email, name, "app_login");
-    setLoading(false);
-    toast.success(t("toasts.welcome", { name }));
-    navigate("/studios");
-  };
-
   // Phones: Instrument Serif 400 (the variables are unset). From 900px Shell
   // sets them to Fraunces 600, the site's display face.
   const serif = {
     fontFamily: "var(--login-serif, 'Instrument Serif', serif)",
     fontWeight: "var(--login-serif-w, 400)",
   } as React.CSSProperties;
-
-  if (step === "name") {
-    return (
-      <Shell>
-        <div className="flex-1 flex flex-col p-7 pt-10">
-          <button
-            onClick={() => setStep("choice")}
-            className="self-start h-9 w-9 rounded-full border border-[#E5DDD3] bg-white/60 flex items-center justify-center text-[#7A7068]"
-          >←</button>
-          <div className="flex-1 flex flex-col justify-center">
-            <p className={`text-[11px] tracking-[0.25em] uppercase text-[#7A7068] mb-3 ${DESK_LABEL}`}>{t("steps.step2")}</p>
-            <h2 style={serif} className="text-5xl leading-[1.05] mb-3 min-[900px]:text-[36px] min-[900px]:leading-[42px]">{t("nameStep.title")}</h2>
-            <p className="text-[#7A7068] mb-8">{t("nameStep.subtitle")}</p>
-            <div className={`space-y-4 ${DESK_AUTH_W}`}>
-              <div>
-                <label className={`text-[11px] tracking-[0.2em] uppercase text-[#7A7068] mb-2 block ${DESK_LABEL}`}>{t("nameStep.label")}</label>
-                <input
-                  type="text" value={name} onChange={(e) => setName(e.target.value)}
-                  placeholder={t("nameStep.placeholder")}
-                  className="w-full h-12 rounded-xl bg-white border border-[#E5DDD3] px-4 text-[#211C1A] placeholder:text-[#9E9387]"
-                />
-              </div>
-              <div>
-                <label className={`text-[11px] tracking-[0.2em] uppercase text-[#7A7068] mb-2 block ${DESK_LABEL}`}>{t("nameStep.phoneLabel")}</label>
-                <input
-                  type="tel" placeholder={t("nameStep.phonePlaceholder")}
-                  className="w-full h-12 rounded-xl bg-white border border-[#E5DDD3] px-4 text-[#211C1A] placeholder:text-[#9E9387]"
-                />
-              </div>
-              <Button
-                onClick={handleFinalContinue} disabled={loading}
-                className="w-full h-13 mt-2 rounded-full text-base font-medium"
-                style={{ background: "#C4622D", color: "#F7F4F0" }}
-              >
-                {loading ? t("nameStep.loading") : t("nameStep.submit")} <ArrowRight className="h-4 w-4 ml-1" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      </Shell>
-    );
-  }
-
-  if (step === "email") {
-    return (
-      <Shell>
-        <div className="flex-1 flex flex-col p-7 pt-10">
-          <button
-            onClick={() => setStep("choice")}
-            className="self-start h-9 w-9 rounded-full border border-[#E5DDD3] bg-white/60 flex items-center justify-center text-[#7A7068]"
-          >←</button>
-          <div className="flex-1 flex flex-col justify-center">
-            <p className={`text-[11px] tracking-[0.25em] uppercase text-[#7A7068] mb-3 ${DESK_LABEL}`}>{t("steps.step1")}</p>
-            <h2 style={serif} className="text-5xl leading-[1.05] mb-3 min-[900px]:text-[36px] min-[900px]:leading-[42px]">{t("emailStep.title")}</h2>
-            <p className="text-[#7A7068] mb-8">{t("emailStep.subtitle")}</p>
-            <input
-              type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-              placeholder={t("emailStep.placeholder")}
-              className={`w-full h-12 rounded-xl bg-white border border-[#E5DDD3] px-4 text-[#211C1A] placeholder:text-[#9E9387] mb-3 ${DESK_AUTH_W}`}
-            />
-            <Button
-              onClick={handleEmailContinue}
-              className={`w-full h-13 rounded-full text-base font-medium ${DESK_AUTH_W}`}
-              style={{ background: "#C4622D", color: "#F7F4F0" }}
-            >
-              {t("emailStep.submit")} <ChevronRight className="h-5 w-5" />
-            </Button>
-          </div>
-        </div>
-      </Shell>
-    );
-  }
 
   return (
     <Shell>
@@ -347,38 +255,44 @@ export default function Login() {
           {t("hero.title3")}
         </h1>
 
-        {/* Hero image card. A stock photo, so it is decorative (alt=""), never
-            "a Madrid studio". From 900px it is not shown at all (desktop fix
-            F2; design system 3.8): its two facts sit in a plain line instead. */}
+        {/* Hero image card. An AI image (HERO_IMG), so it is decorative
+            (alt=""), never "a Madrid studio", and tagged "Illustration". From
+            900px it is not shown at all (desktop fix F2; design system 3.8):
+            its two facts sit in a plain line instead. */}
         <div className="mt-6 relative rounded-[28px] overflow-hidden shadow-[0_20px_50px_-20px_rgba(122,48,0,0.35)] min-[900px]:hidden">
-          <img src={HERO_IMG} alt="" className="w-full h-52 object-cover" />
+          <img src={HERO_IMG} alt="" width={512} height={512} className="w-full h-52 object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white">
+          <span className="absolute top-3 right-3 rounded-full bg-[#FFFCF8]/85 px-2.5 py-0.5 text-[11px] font-medium text-[#6B615B] backdrop-blur">{t("hero.imageTag")}</span>
+          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 text-white">
             <div className="flex items-center gap-2 text-xs min-[900px]:text-[13px]">
-              <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> {t("hero.studiosCount", { studios: studioCount })}</span>
+              <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> {t("hero.studiosCount")}</span>
             </div>
             <span className={`text-[10px] uppercase tracking-[0.2em] bg-white/15 backdrop-blur px-2 py-1 rounded-full ${DESK_LABEL} min-[900px]:px-3`}>{t("hero.payAtStudio")}</span>
           </div>
         </div>
 
         <p className="hidden min-[900px]:flex mt-6 items-center gap-5 text-[15px] text-[#6B615B]">
-          <span className="inline-flex items-center gap-1.5"><MapPin className="h-4 w-4 text-[#A34A22]" aria-hidden="true" /> {t("hero.studiosCount", { studios: studioCount })}</span>
+          <span className="inline-flex items-center gap-1.5"><MapPin className="h-4 w-4 text-[#A34A22]" aria-hidden="true" /> {t("hero.studiosCount")}</span>
           <span className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-[#A34A22]" aria-hidden="true" /> {t("hero.payAtStudio")}</span>
         </p>
 
         <p className="text-[15px] text-[#7A7068] mt-5 leading-relaxed min-[900px]:text-base min-[900px]:max-w-[36rem] min-[900px]:mt-4">
-          {t("hero.description", { studios: studioCount })}
+          {t("hero.description")}
         </p>
       </div>
 
       {/* CTAs */}
       <div className="px-6 mt-6 space-y-3">
+        {/* The booking process is the request form (/reserve, public/go.html).
+            A real link: a full page load, since /reserve is not a React page. */}
         <Button
-          onClick={() => navigate("/studios")}
+          asChild
           className="w-full h-14 rounded-full text-base font-medium shadow-[0_10px_30px_-10px_rgba(122,48,0,0.5)] min-[900px]:w-auto min-[900px]:px-10 min-[900px]:hover:!bg-[#A34A22]"
           style={{ background: "#C4622D", color: "#F7F4F0" }}
         >
-          <Search className="h-5 w-5 mr-1" /> {t("actions.browse")}
+          <a href={reserveHref} data-testid="landing-book">
+            <Search className="h-5 w-5 mr-1" /> {t("actions.browse")}
+          </a>
         </Button>
         <p className="text-[13px] text-[#7A7068] text-center leading-relaxed min-[900px]:text-left min-[900px]:text-sm">
           {t("hero.ctaNote")}
@@ -571,28 +485,15 @@ export default function Login() {
         </div>
       </div>
 
-      {/* Save details — quiet */}
-      <div className="px-6 mt-8 pt-6 border-t border-[#E5DDD3] min-[900px]:mx-6 min-[900px]:px-0">
-        <p className={`text-[11px] uppercase tracking-[0.2em] text-[#7A7068] mb-3 text-center ${DESK_LABEL} min-[900px]:text-left min-[900px]:text-sm`}>{t("saveDetails.title")}</p>
-        <div className={`flex gap-2 ${DESK_AUTH_W}`}>
-          <input
-            type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-            placeholder={t("emailStep.placeholder")}
-            className="flex-1 h-11 rounded-full bg-white border border-[#E5DDD3] px-4 text-sm text-[#211C1A] placeholder:text-[#9E9387]"
-          />
-          <button
-            onClick={handleEmailContinue}
-            className="h-11 px-5 rounded-full bg-[#211C1A] text-[#F7F4F0] text-sm font-medium hover:bg-[#211C1A]"
-          >
-            {t("saveDetails.button")}
-          </button>
-        </div>
-      </div>
+      {/* The "Save details for faster booking" email form (and its name and
+          phone step) was removed on 17 Dec: it saved an email as a lead
+          without the offers question (the Kelly rule), and the phone it asked
+          for was never saved. Booking details are taken by /reserve. */}
 
       {/* Feedback */}
       <button
         onClick={() => navigate("/survey")}
-        className="w-full flex items-center justify-center gap-2 mt-4 mb-6 py-2 text-[11px] text-[#7A7068] hover:text-[#C4622D] min-[900px]:w-auto min-[900px]:self-start min-[900px]:mx-6 min-[900px]:text-[13px] min-[900px]:mb-0"
+        className="w-full flex items-center justify-center gap-2 mt-8 mb-6 py-2 text-[11px] text-[#7A7068] hover:text-[#C4622D] min-[900px]:w-auto min-[900px]:self-start min-[900px]:mx-6 min-[900px]:text-[13px] min-[900px]:mb-0"
       >
         <MessageCircle className="h-3 w-3" />
         {t("feedback")}
