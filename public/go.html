@@ -46,6 +46,14 @@
   the right, line icons instead of emoji and hover states. Under 900px
   nothing changes (see the desktop block at the end of the <style>).
 
+  Homepage, SAFE option (16 Dec, Jordan: the homepage "just needs to
+  change"; goal: more people start and send a request). Only the top of
+  screen 1 changes: the headline, a one-line promise, the price chip, two
+  small buttons side by side (the 22 s film and "WhatsApp us", a plain
+  wa.me link to the bot number with a prefilled hello), and three small
+  trust points. The form, the offers question and the save code are as
+  they were.
+
   Prefill from the URL: ?n=<first name>&p=<phone>&e=<email>&lang=es&src=<where
   the visitor came from>. n, p and e are read once and removed from the
   address bar before anything is tracked.
@@ -489,6 +497,36 @@ body{padding-bottom:var(--consent-h,0px)}
 .avid > span{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:8px;padding:10px 12px;background:linear-gradient(transparent,rgba(33,28,26,.72));color:#fff;font-weight:700;font-size:14px;text-align:left}
 .avid .pl{width:28px;height:28px;border-radius:50%;background:var(--clay);display:grid;place-items:center;flex:none}
 .avid .pl svg{width:11px;height:11px;margin-left:2px}
+
+/* SAFE homepage (16 Dec). The top of screen 1: headline, the promise, the
+   price chip, the film and WhatsApp side by side, three trust points, then
+   the first question. Nothing below "1 of 5" changes. */
+.hero{margin:2px 0 8px}
+.how{font-size:16.5px;line-height:1.42;color:rgba(38,32,25,.86);margin:0 0 14px;text-wrap:pretty}
+.how + .price{margin:0 0 14px}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px}
+.acts .hiwbtn{margin:0;min-height:44px;padding:5px 13px 5px 5px;gap:7px;font-size:13px;white-space:nowrap}
+.wabtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 13px 0 10px;border-radius:999px;background:#E8F5ED;border:1px solid #8DBB9C;color:#14532D;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;box-shadow:0 6px 16px rgba(21,128,61,.12)}
+.wabtn svg{width:17px;height:17px;flex:none;color:#15803D}
+.wabtn:active{transform:scale(.97)}
+.wabtn:focus-visible{outline:2px solid #15803D;outline-offset:3px}
+.tstrip{list-style:none;padding:10px 2px;margin:0 0 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:rgba(255,253,251,.7);border:1px solid var(--line);border-radius:18px}
+.tstrip li{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 6px;font-size:13px;font-weight:700;line-height:1.2;text-wrap:balance}
+.tstrip li + li{border-left:1px solid var(--line)}
+.tstrip svg{width:18px;height:18px;flex:none;color:var(--clay);margin-bottom:4px}
+@media (min-width:900px){
+  .hero{margin:0 0 8px}
+  .how{font-size:17px;line-height:26px;color:var(--ink);max-width:56ch;margin:0 0 18px;text-wrap:balance}
+  .acts{gap:10px;margin:0 0 20px}
+  .acts .hiwbtn{min-height:44px;padding-right:16px;font-size:14px}
+  .wabtn{padding:0 16px 0 12px;font-size:14px;box-shadow:none;transition:background-color .2s,border-color .2s}
+  .wabtn:hover{background:#D7EEE0;border-color:#15803D}
+  .tstrip{display:flex;padding:14px 4px;margin:0 0 28px;background:var(--bg);border-color:var(--line);border-radius:12px}
+  /* Wraps instead of spilling out of the card: the Spanish points are too
+     long for one line between 900 and 1024px (review, 16 Dec). */
+  .tstrip li{flex:1 1 auto;min-width:0;flex-direction:row;gap:8px;padding:0 12px;font-size:14px;font-weight:600;line-height:1.25;text-align:left;white-space:normal;text-wrap:balance}
+  .tstrip svg{width:20px;height:20px;margin:0}
+}
 </style>
 </head>
 <body>
@@ -521,9 +559,13 @@ body{padding-bottom:var(--consent-h,0px)}
     <!-- 1 · massage. Also the front door: who we are, the price, how it works. -->
     <section class="screen" data-s="massage">
       <h1 class="hero" id="hero" data-t="h1" hidden></h1>
-      <p class="price" data-price></p>
       <p class="sub how" data-t="how"></p>
-      <button class="hiwbtn" type="button" data-video="top"><span class="pl" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="#fff"/></svg></span><span data-t="hiwBtn"></span></button>
+      <p class="price" data-price></p>
+      <div class="acts">
+        <button class="hiwbtn" type="button" data-video="top"><span class="pl" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="#fff"/></svg></span><span data-t="hiwBtn"></span></button>
+        <a class="wabtn" id="waTop" target="_blank" rel="noopener noreferrer"><span id="waTopIc"></span><span data-t="waBtn"></span></a>
+      </div>
+      <ul class="tstrip" id="tstrip"></ul>
       <div class="s1q">
         <div class="kicker" data-t="k1"></div>
         <h2 data-t="q1"></h2>
@@ -769,7 +811,12 @@ const once = (event, meta) => { if (fired.has(event)) return; fired.add(event); 
 const T = {
   en: {
     h1: "Book a massage in Madrid", docTitle: "Book a massage in Madrid · Massage Club",
-    how: "We ask the studios for you. You pay at the studio.",
+    how: "Tell us the massage you want. We ask Madrid studios for you and send you the best offer.",
+    // SAFE homepage (16 Dec): the WhatsApp button and the three trust points.
+    waBtn: "WhatsApp us", waOpen: "Hi Massage Club! I'd like help finding a massage in Madrid.",
+    // "Book in English", not "In English": it is the booking that is in
+    // English, never a promise that the studio speaks it (review, 16 Dec).
+    top3: ["Book in English", "We ask the studios", "Pay at the studio"],
     trust: ["Professional massage studios only", "We write to the studio in Spanish for you", "Nothing is booked until you tap Yes"],
     foot: [["/studios", "Browse studios"], ["/how-it-works", "How it works"], ["/login", "Sign in"], ["/socios", "Own a studio?"], ["/privacy", "Privacy"]],
     price: "60 min · usually €50 to €85 per person",
@@ -825,7 +872,9 @@ const T = {
   },
   es: {
     h1: "Tu masaje en Madrid", docTitle: "Tu masaje en Madrid · Massage Club",
-    how: "Preguntamos a los centros por ti. Pagas en el centro.",
+    how: "Dinos qué masaje quieres. Preguntamos por ti a centros de Madrid y te mandamos la mejor oferta.",
+    waBtn: "WhatsApp", waOpen: "¡Hola, Massage Club! Me gustaría encontrar un masaje en Madrid.",
+    top3: ["Reserva en tu idioma", "Preguntamos a los centros", "Pagas en el centro"],
     trust: ["Solo centros de masaje profesionales", "Escribimos al centro por ti", "No se reserva nada hasta que tocas Sí"],
     foot: [["/studios", "Ver centros"], ["/how-it-works", "Cómo funciona"], ["/login", "Entrar"], ["/socios", "¿Tienes un centro?"], ["/privacy", "Privacidad"]],
     price: "60 min · normalmente entre 50 y 85 € por persona",
@@ -933,6 +982,9 @@ const ICONS = {
   user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
   euro: '<path d="M4 10h12"/><path d="M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
 };
 const ic = (k) => `<span class="ic" aria-hidden="true">${svg(ICONS[k])}</span>`;
 const hourSvg = (h) => svg(ICONS[h < 13 ? "sunrise" : h < 18 ? "sun" : "moon"]);
@@ -1019,6 +1071,8 @@ function paintChrome() {
 }
 $("back").querySelector(".ic").innerHTML = svg(ICONS.back);
 $("locate").querySelector(".ic").innerHTML = svg(ICONS.pin);
+$("waTopIc").outerHTML = svg(ICONS.chat);
+$("waTop").onclick = () => track("wa_front", { from: "top" });
 
 function paint() {
   document.documentElement.lang = L;
@@ -1030,6 +1084,8 @@ function paint() {
   $("otherIn").setAttribute("aria-label", t("otherLabel"));
   document.querySelectorAll("[data-price]").forEach((el) => { el.innerHTML = `${EURO}<span>${esc(t("price"))}</span>`; });
   $("trust").innerHTML = t("trust").map((x) => `<li>${CHECK}<span>${esc(x)}</span></li>`).join("");
+  $("waTop").href = `https://wa.me/${BOT}?text=${encodeURIComponent(t("waOpen"))}`;
+  $("tstrip").innerHTML = t("top3").map((x, i) => `<li>${svg(ICONS[["languages", "send", "wallet"][i]])}<span>${esc(x)}</span></li>`).join("");
   $("hiwSteps").innerHTML = t("hiwSteps").map(([a, b]) => `<li><div><b>${esc(a)}</b><small>${esc(b)}</small></div></li>`).join("");
   $("vmodal").setAttribute("aria-label", t("hiwLabel"));
   $("vclose").setAttribute("aria-label", t("hiwClose"));
