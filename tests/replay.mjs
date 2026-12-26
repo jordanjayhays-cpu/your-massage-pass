@@ -4556,9 +4556,9 @@ for (const [msg, want, note] of [
 // Bot number (Jordan, 24 Nov: "i shouldn't have to report everything from my
 // convos, this should be rare not expectations"). Our own surfaces send
 // studios to the bot number, which the bot can read, never to Jordan's own
-// 827 phone, which it cannot. Only the surfaces repointed so far are checked
-// here; bot.html, /studio-setup, the letters and the rescue email still use
-// 827 on purpose until the bot can handle what arrives (relay spec, part C).
+// 827 phone, which it cannot. 26 Dec (Jordan: "It should only be the bot"):
+// /socios, /studio-setup, bot.html and the rescue email moved too. The letters
+// and the studio one-pager still print 827.
 // ---------------------------------------------------------------------------
 {
   const fs = await import("node:fs");
@@ -4575,14 +4575,23 @@ for (const [msg, want, note] of [
   check(G + ": own827", "the 827 matcher finds every spelling, and not the bot number", [
     "34612474827", "612474827", "+34 612 474 827", "612 47 48 27", "+34&nbsp;612&nbsp;474&nbsp;827", "+34\\u00a0612\\u00a0474\\u00a0827", "+34\u00a0612\u00a047\u00a048\u00a027", "34613977900", "+34 613 97 79 00",
   ].map((x) => own827.test(x)), [true, true, true, true, true, true, true, false, false], "review nit: it missed 612474827 and 612 47 48 27");
-  // Review B1 (24 Nov): the /socios repoint is held on its own branch
-  // (claude/repoint-socios-after-wabot) until wa-bot runs bot.ts v216 or
-  // later. main deploys socios.html to Vercel at once, and the live loader very
-  // likely pins bot_v214_2.ts, which has no /socios handlers, so the page's
-  // times and hello would land in the customer flow. That branch replaces
-  // this check with the bot-number ones.
-  const waNum = (socios.match(/const WA_NUM = "(\d+)";/) || [])[1] || "";
-  check(G + ": socios.html (held)", "the page keeps 827 until wa-bot runs bot.ts v216+, see CLAUDE.md", waNum, "34612474827", "review B1: merge claude/repoint-socios-after-wabot only with or after that deploy");
+  // 26 Dec: wa-bot has run bot.ts v216+ since November (live pin 5187783, v223),
+  // so the held /socios repoint is done and 827 is on no page or email we send.
+  const setup = read("../src/app/screens/StudioSetup.tsx");
+  const rescue = read("../supabase/functions/stuck-booking-rescue/index.ts");
+  const surfaces = {
+    "public/socios.html": socios, "public/bot.html": read("../public/bot.html"), "public/go.html": read("../public/go.html").replace("(\"612 474 827\")", ""),
+    "StudioSetup.tsx": setup, "studioSetupI18n.ts": read("../src/app/lib/studioSetupI18n.ts"),
+    "en.json": read("../src/i18n/en.json"), "es.json": read("../src/i18n/es.json"), "privacy": read("../src/pages/Privacy.tsx"), "index.html": read("../index.html"),
+  };
+  check(G + ": pages", "no page shows Jordan's own number", Object.keys(surfaces).filter((k) => own827.test(surfaces[k])), [], "Jordan, 26 Dec: \"It should only be the bot\"");
+  check(G + ": socios.html", "every WhatsApp button opens the bot", (socios.match(/const WA_NUM = "(\d+)";/) || [])[1] || "", "34613977900", "");
+  check(G + ": rescue email", "the WhatsApp link is the bot, and a pick goes by email", [(rescue.match(/^const WA = "(\d+)";/m) || [])[1] || "", /I'd like option[^\n]*wa\.me|wa\.me[^\n]*like option/.test(rescue)], ["34613977900", false], "the bot greets an unmet web customer with the massage list, so a pick there is lost");
+  const reOf = (n) => { const m = botSrc.match(new RegExp("^const " + n + " = /(.+)/([a-z]*);", "m")); return m ? new RegExp(m[1], m[2]) : /$^/; };
+  check(G + ": rescue email", "wa-bot reads the prefilled text as this request", ("Hi, it's Ana. I asked for a massage on the website (#133).".match(reOf("WEB_HANDOFF_RE")) || [])[1] || "", "133", "");
+  const hello = [...setup.matchAll(/`(Hola, Massage Club\. Somos .*)`\r?\n/g)].map((m) => m[1])[0] || "";
+  const fill = (biz) => hello.replace(/\$\{sourceData\?\.business_name \? `\$\{sourceData\.business_name\}(, un negocio de masajes)` : "(un negocio de masajes)"\}/, (_, a1, b1) => biz ? biz + a1 : b1);
+  check(G + ": studio-setup", "\"set it up for me\" reaches the bot as a studio, never the customer flow", ["Calma", ""].map((x) => reOf("SOCIOS_HELLO_RE").test(fill(x))), [true, true], "");
   const label = "Write from your own phone (the bot will not see their answer)";
   check(G + ": founder cards", "the small own-phone link says the bot will not see the answer, in the email and its plain text", [
     botSrc.includes(`const ownPhoneLabel = "${label}";`),
