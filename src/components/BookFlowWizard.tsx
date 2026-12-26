@@ -93,6 +93,7 @@ export const BOOK_FLOW_COPY = {
     // the bot waits for studios to open. Every language.
     promiseBody:
       "We will write to you with the studio's answer. If the time works, tap Yes on the offer to book it. If they cannot fit you, we will send you other studios nearby.",
+    discountLine: "Part of our service is that we try to ask for a discount on your behalf. We can't guarantee one, but we'll let you know what they say.",
     successTitle: "Almost done. Send it to us",
     successSub: "Tap send in WhatsApp and we'll confirm your time with the studio.",
     sendWhatsApp: "Send my request on WhatsApp",
@@ -173,6 +174,7 @@ export const BOOK_FLOW_COPY = {
     promiseTitle: "Estamos confirmando con el centro",
     promiseBody:
       "Te escribimos con la respuesta del centro. Si la hora te va bien, toca Sí en la oferta para reservarla. Si no pueden, te mandamos otros centros cerca.",
+    discountLine: "Como parte de nuestro servicio, intentamos pedir un descuento en tu nombre. No podemos garantizarlo, pero te contaremos lo que nos digan.",
     successTitle: "Casi listo. Envíanoslo",
     successSub: "Dale a enviar en WhatsApp y confirmamos tu hora con el centro.",
     sendWhatsApp: "Enviar mi solicitud por WhatsApp",
@@ -253,6 +255,7 @@ export const BOOK_FLOW_COPY = {
     promiseTitle: "Nous confirmons avec le centre",
     promiseBody:
       "Nous vous écrivons avec la réponse du centre. Si l'horaire vous convient, touchez Oui sur l'offre pour le réserver. S'ils ne peuvent pas vous prendre, nous vous proposerons d'autres centres à proximité.",
+    discountLine: "Dans le cadre de notre service, nous essayons de demander une réduction pour vous. Nous ne pouvons pas la garantir, mais nous vous dirons ce qu'ils répondent.",
     successTitle: "Presque terminé. Envoyez-le nous",
     successSub: "Appuyez sur envoyer dans WhatsApp et nous confirmons votre horaire avec le centre.",
     sendWhatsApp: "Envoyer ma demande sur WhatsApp",
@@ -333,6 +336,7 @@ export const BOOK_FLOW_COPY = {
     promiseTitle: "Wir klären das gerade mit dem Studio",
     promiseBody:
       "Wir schreiben dir die Antwort des Studios. Wenn die Zeit passt, tippe im Angebot auf Ja, um sie zu buchen. Falls es nicht klappt, schicken wir dir andere Studios in der Nähe.",
+    discountLine: "Zu unserem Service gehört, dass wir versuchen, für dich einen Rabatt zu erfragen. Garantieren können wir ihn nicht, aber wir sagen dir, was sie antworten.",
     successTitle: "Fast fertig. Schick es uns ab",
     successSub: "Tippe in WhatsApp auf Senden, und wir bestätigen deine Zeit mit dem Studio.",
     sendWhatsApp: "Meine Anfrage per WhatsApp senden",
@@ -413,6 +417,7 @@ export const BOOK_FLOW_COPY = {
     promiseTitle: "Stiamo confermando con il centro",
     promiseBody:
       "Ti scriviamo con la risposta del centro. Se l'orario ti va bene, tocca Sì sull'offerta per prenotarlo. Se non riescono, ti proponiamo altri centri vicini.",
+    discountLine: "Fa parte del nostro servizio provare a chiedere uno sconto per te. Non possiamo garantirlo, ma ti faremo sapere cosa rispondono.",
     successTitle: "Quasi fatto. Invialo",
     successSub: "Tocca invia su WhatsApp e confermiamo il tuo orario con il centro.",
     sendWhatsApp: "Invia la mia richiesta su WhatsApp",
@@ -493,6 +498,7 @@ export const BOOK_FLOW_COPY = {
     promiseTitle: "Estamos a confirmar com o estúdio",
     promiseBody:
       "Escrevemos-te com a resposta do estúdio. Se o horário te servir, toca em Sim na oferta para o reservar. Se não conseguirem, enviamos-te outros estúdios perto.",
+    discountLine: "Faz parte do nosso serviço tentar pedir um desconto em teu nome. Não o podemos garantir, mas dizemos-te o que responderem.",
     successTitle: "Quase pronto. Envia-nos",
     successSub: "Toca em enviar no WhatsApp e confirmamos o teu horário com o estúdio.",
     sendWhatsApp: "Enviar o meu pedido no WhatsApp",
@@ -572,6 +578,7 @@ export const BOOK_FLOW_COPY = {
     sendError: "发送失败，请通过WhatsApp联系我们：+34 613 97 79 00。",
     promiseTitle: "我们正在与门店确认",
     promiseBody: "我们会把门店的答复发给你。时间合适的话，在我们发来的邀约中点击“是”即可预订。如果门店无法安排，我们会为你推荐附近其他门店。",
+    discountLine: "我们的服务包括尽量替你争取折扣。我们无法保证一定会有，但会告诉你门店的答复。",
     successTitle: "快好了，发送给我们",
     successSub: "点击WhatsApp中的发送，我们会与门店确认你的时间。",
     sendWhatsApp: "通过WhatsApp发送我的请求",
@@ -1059,6 +1066,7 @@ export default function BookFlowWizard({
         <div className="text-center">
           <h2 className="font-display text-3xl text-foreground mt-4">{t.promiseTitle}</h2>
           <p className="text-base text-muted-foreground mt-3 leading-snug">{t.promiseBody}</p>
+          <p className="text-sm text-muted-foreground mt-2 leading-snug">{t.discountLine}</p>
           <p className="mt-4 text-base font-semibold text-foreground">{t.successTitle}</p>
           <p className="text-sm text-muted-foreground mt-1 leading-snug">{t.successSub}</p>
         </div>

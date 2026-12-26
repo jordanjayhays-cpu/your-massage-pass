@@ -217,6 +217,7 @@ h2{font-size:clamp(30px,8.6vw,38px);margin:4px 0 6px}
 .next li{display:flex;gap:12px;font-size:15px;line-height:1.4;counter-increment:s}
 .next li:before{content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;flex:none;margin-top:-1px}
 .next li b{font-weight:700}
+.disc{font-size:14px;line-height:1.45;color:var(--muted);margin-top:12px}
 .mail{display:flex;align-items:center;gap:8px;font-size:15px;margin:14px 4px 0;overflow-wrap:anywhere}
 .mail svg{width:18px;height:18px;flex:none;color:var(--clay)}
 .fine{text-align:center;color:var(--muted);font-size:13.5px;margin-top:14px;line-height:1.45;text-wrap:balance}
@@ -736,6 +737,7 @@ body.hero-on .s1q h2:focus{outline:none}
       <div class="next">
         <h3 data-t="nextTitle"></h3>
         <ol id="steps"></ol>
+        <p class="disc" data-t="discount"></p>
       </div>
       <button class="hiwbtn" type="button" data-video="done"><span class="pl" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="#fff"/></svg></span><span data-t="hiwWait"></span></button>
       <p class="mail" id="mail"></p>
@@ -910,6 +912,7 @@ const T = {
     next1: "<b>Now:</b> we ask several studios near {area}, in Spanish.", next1Any: "<b>Now:</b> we ask several studios across Madrid, in Spanish.",
     next2: "<b>Next:</b> their times come to you by email.", next2Phone: "<b>Next:</b> their times come to you by email. Tap below to get them on WhatsApp too.",
     next3: "<b>Then:</b> you tap Yes on the one you want. Only then is it booked.",
+    discount: "Part of our service is that we try to ask for a discount on your behalf. We can't guarantee one, but we'll let you know what they say.",
     mail: "Your times come to {m}", kPeople: "People",
     wa: "Get my times on WhatsApp", fine: "Nothing is booked until you tap Yes. You pay at the studio.",
     today: "Today", tomorrow: "Tomorrow", flexible: "I'm flexible", flexibleS: "Whenever a studio has room",
@@ -969,6 +972,7 @@ const T = {
     next1: "<b>Ahora:</b> preguntamos a varios centros cerca de {area}.", next1Any: "<b>Ahora:</b> preguntamos a varios centros de todo Madrid.",
     next2: "<b>Después:</b> te llegan sus horas por email.", next2Phone: "<b>Después:</b> te llegan sus horas por email. Toca abajo para recibirlas también por WhatsApp.",
     next3: "<b>Luego:</b> tocas Sí en la que quieras. Solo entonces queda reservado.",
+    discount: "Como parte de nuestro servicio, intentamos pedir un descuento en tu nombre. No podemos garantizarlo, pero te contaremos lo que nos digan.",
     mail: "Las horas disponibles te llegan a {m}", kPeople: "Personas",
     wa: "Recibir las horas por WhatsApp", fine: "No se reserva nada hasta que tocas Sí. Pagas en el centro.",
     today: "Hoy", tomorrow: "Mañana", flexible: "Me adapto", flexibleS: "Cuando el centro tenga hueco",

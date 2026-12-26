@@ -111,6 +111,7 @@ const COPY = {
     asking: (n: number, area: string) => `Asking ${n} studios in ${area}`,
     liningUp: (area: string) => `Lining up studios in ${area}`,
     askingSub: "First to confirm your time gets the booking. This usually takes minutes during opening hours.",
+    askingDiscount: "Part of our service is that we try to ask for a discount on your behalf. We can't guarantee one, but we'll let you know what they say.",
     change: "Change",
     railLeft: "Studios asked",
     railRight: (r: number, t: number) => `${r} of ${t} replied`,
@@ -174,6 +175,7 @@ const COPY = {
     asking: (n: number, area: string) => `Preguntando a ${n} centros en ${area}`,
     liningUp: (area: string) => `Buscando centros en ${area}`,
     askingSub: "El primero que confirme tu hora se queda la reserva. Suele tardar minutos en horario de apertura.",
+    askingDiscount: "Como parte de nuestro servicio, intentamos pedir un descuento en tu nombre. No podemos garantizarlo, pero te contaremos lo que nos digan.",
     change: "Cambiar",
     railLeft: "Centros preguntados",
     railRight: (r: number, t: number) => `${r} de ${t} han respondido`,
@@ -911,7 +913,8 @@ export default function BookingCard() {
       <TopStrip phone={phone} t={t} />
       <div style={cardBox}>
         <h1 style={{ ...display, fontWeight: 500, fontSize: 40, lineHeight: 1.02, margin: "2px 0 12px" }}>{headline}</h1>
-        <p style={{ color: C.muted, fontSize: 14, lineHeight: 1.5, margin: "0 0 18px" }}>{offered ? t.offerSub : t.askingSub}</p>
+        <p style={{ color: C.muted, fontSize: 14, lineHeight: 1.5, margin: offered ? "0 0 18px" : "0 0 8px" }}>{offered ? t.offerSub : t.askingSub}</p>
+        {offered ? null : <p style={{ color: C.muted, fontSize: 14, lineHeight: 1.5, margin: "0 0 18px" }}>{t.askingDiscount}</p>}
 
         <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, padding: 14, marginBottom: 18 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>

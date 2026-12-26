@@ -531,9 +531,12 @@ type SpCopy = {
   yourName: string; emailLabel: string; emailHelp: string; phoneLabel: string; notesLabel: string;
   errName: string; errEmail: string; errPhone: string;
   send: string; sending: string; sendError: string;
-  sentTitle: string; sentContact: string; sentAnswer: string; sentYes: string; requestTo: string;
+  sentTitle: string; sentContact: string; sentDiscount: string; sentAnswer: string; sentYes: string; requestTo: string;
   requestNo: string; typo: string;
 };
+/** sentDiscount (Jordan, 26 Dec: "It should be every customer"): only on the
+ *  handoff screen, because that path asks the studio for the 10%. Studios on
+ *  Massage Club get their request from notify-studio, which does not ask. */
 const SP_COPY: Record<FlowLang, SpCopy> = {
   en: {
     priceFrom: "60 min from €{min}", priceRange: "60 min · usually €50 to €85",
@@ -551,6 +554,7 @@ const SP_COPY: Record<FlowLang, SpCopy> = {
     send: "Send request", sending: "Sending...", sendError: "That didn't go through. Try again.",
     sentTitle: "Request sent. We're asking {studio} now.",
     sentContact: "We contact {studio} for you in Spanish.",
+    sentDiscount: "Part of our service is that we try to ask for a discount on your behalf. We can't guarantee one, but we'll let you know what they say.",
     sentAnswer: "Their answer comes to {email}.",
     sentYes: "If the time works, tap Yes to book it. Nothing is booked before that. You pay at the studio.",
     requestTo: "Your request to {studio}",
@@ -572,6 +576,7 @@ const SP_COPY: Record<FlowLang, SpCopy> = {
     send: "Enviar solicitud", sending: "Enviando...", sendError: "No se ha enviado. Inténtalo de nuevo.",
     sentTitle: "Solicitud enviada. Ya estamos preguntando a {studio}.",
     sentContact: "Contactamos con {studio} por ti.",
+    sentDiscount: "Como parte de nuestro servicio, intentamos pedir un descuento en tu nombre. No podemos garantizarlo, pero te contaremos lo que nos digan.",
     sentAnswer: "Su respuesta te llega a {email}.",
     sentYes: "Si la hora te va bien, toca Sí para reservarla. Antes de eso no se reserva nada. Pagas en el centro.",
     requestTo: "Tu solicitud a {studio}",
@@ -593,6 +598,7 @@ const SP_COPY: Record<FlowLang, SpCopy> = {
     send: "Envoyer la demande", sending: "Envoi...", sendError: "La demande n'est pas partie. Réessayez.",
     sentTitle: "Demande envoyée. Nous demandons maintenant à {studio}.",
     sentContact: "Nous contactons {studio} pour vous, en espagnol.",
+    sentDiscount: "Dans le cadre de notre service, nous essayons de demander une réduction pour vous. Nous ne pouvons pas la garantir, mais nous vous dirons ce qu'ils répondent.",
     sentAnswer: "Leur réponse arrive à {email}.",
     sentYes: "Si l'heure vous convient, touchez Oui pour la réserver. Rien n'est réservé avant. Vous payez sur place.",
     requestTo: "Votre demande à {studio}",
@@ -614,6 +620,7 @@ const SP_COPY: Record<FlowLang, SpCopy> = {
     send: "Anfrage senden", sending: "Wird gesendet...", sendError: "Das hat nicht geklappt. Versuch es noch einmal.",
     sentTitle: "Anfrage gesendet. Wir fragen jetzt bei {studio} an.",
     sentContact: "Wir kontaktieren {studio} für dich auf Spanisch.",
+    sentDiscount: "Zu unserem Service gehört, dass wir versuchen, für dich einen Rabatt zu erfragen. Garantieren können wir ihn nicht, aber wir sagen dir, was sie antworten.",
     sentAnswer: "Die Antwort kommt an {email}.",
     sentYes: "Wenn die Zeit passt, tippe auf Ja, um sie zu buchen. Vorher ist nichts gebucht. Du zahlst im Studio.",
     requestTo: "Deine Anfrage an {studio}",
@@ -635,6 +642,7 @@ const SP_COPY: Record<FlowLang, SpCopy> = {
     send: "Invia richiesta", sending: "Invio...", sendError: "Non è stata inviata. Riprova.",
     sentTitle: "Richiesta inviata. Stiamo chiedendo a {studio}.",
     sentContact: "Contattiamo {studio} per te, in spagnolo.",
+    sentDiscount: "Fa parte del nostro servizio provare a chiedere uno sconto per te. Non possiamo garantirlo, ma ti faremo sapere cosa rispondono.",
     sentAnswer: "La risposta arriva a {email}.",
     sentYes: "Se l'orario ti va bene, tocca Sì per prenotarlo. Prima di allora non è prenotato nulla. Paghi al centro.",
     requestTo: "La tua richiesta a {studio}",
@@ -656,6 +664,7 @@ const SP_COPY: Record<FlowLang, SpCopy> = {
     send: "Enviar pedido", sending: "A enviar...", sendError: "Não foi enviado. Tenta outra vez.",
     sentTitle: "Pedido enviado. Já estamos a perguntar a {studio}.",
     sentContact: "Contactamos {studio} por ti, em espanhol.",
+    sentDiscount: "Faz parte do nosso serviço tentar pedir um desconto em teu nome. Não o podemos garantir, mas dizemos-te o que responderem.",
     sentAnswer: "A resposta chega a {email}.",
     sentYes: "Se a hora te servir, toca em Sim para a reservar. Antes disso nada fica reservado. Pagas no estúdio.",
     requestTo: "O teu pedido a {studio}",
@@ -677,6 +686,7 @@ const SP_COPY: Record<FlowLang, SpCopy> = {
     send: "发送请求", sending: "发送中...", sendError: "发送失败，请重试。",
     sentTitle: "请求已发送。我们正在询问 {studio}。",
     sentContact: "我们用西班牙语替您联系 {studio}。",
+    sentDiscount: "我们的服务包括尽量替您争取折扣。我们无法保证一定会有，但会告诉您门店的答复。",
     sentAnswer: "答复会发送到 {email}。",
     sentYes: "如果时间合适，点击“是”即可预订。在此之前不会预订任何时段。到店付款。",
     requestTo: "您发给 {studio} 的请求",
@@ -2580,6 +2590,7 @@ function StudioBookingPageInner() {
                     </div>
                     <ul className="space-y-2 text-sm leading-snug" style={{ color: "#3d2b1f" }}>
                       <li className="flex gap-2"><Check size={16} className="mt-0.5 flex-shrink-0" style={{ color: "#B85C38" }} aria-hidden="true" />{fill(sp.sentContact, { studio: partner.business_name })}</li>
+                      <li className="flex gap-2"><Check size={16} className="mt-0.5 flex-shrink-0" style={{ color: "#B85C38" }} aria-hidden="true" />{sp.sentDiscount}</li>
                       <li className="flex gap-2"><Check size={16} className="mt-0.5 flex-shrink-0" style={{ color: "#B85C38" }} aria-hidden="true" />{fill(sp.sentAnswer, { email: hoSentTo })}</li>
                       <li className="flex gap-2"><Check size={16} className="mt-0.5 flex-shrink-0" style={{ color: "#B85C38" }} aria-hidden="true" />{sp.sentYes}</li>
                     </ul>
