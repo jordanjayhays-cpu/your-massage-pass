@@ -4586,7 +4586,13 @@ for (const [msg, want, note] of [
     "rescue email": rescue.split("\n").filter((l) => !l.includes('d === "15622355063"')).join("\n"),
   };
   check(G + ": customers", "no customer page or email shows Jordan's own number", Object.keys(customer).filter((k) => own827.test(customer[k])), [], "Jordan, 26 Dec: B2C, only the bot");
-  check(G + ": rescue email", "no WhatsApp link: a pick goes by email", [/wa\.me/.test(rescue), rescue.includes("Reply 1, 2 or 3 by email")], [false, true], "the bot does not know which studios that email offered, so a pick there is lost");
+  // 26 Dec, later (Jordan: "Just get that done. Why can't the bot read that?"):
+  // the pick can go to the bot now, and the bot only.
+  const pickSql = read("../supabase/migrations/20261226_option_picks.sql"), pickFn = read("../supabase/functions/option-pick/index.ts") + read("../supabase/functions/option-pick/copy.ts"), optMail = read("../supabase/functions/options-email/index.ts");
+  const botTs = read("../supabase/functions/wa-bot/bot.ts");
+  check(G + ": rescue email", "the options email opens the bot only when the offered studios were saved, and email still works", [rescue.includes('const BOT_WA = "34613977900"'), rescue.includes("const btn = (i: number) => code ?"), rescue.includes("Reply 1, 2 or 3 by email")], [true, true, true], "a pick nobody can read is lost");
+  check(G + ": picks", "wa-bot logs a message before it reads the step, and says nothing on muted: the hold depends on both", [botTs.indexOf('await logMsg(from, "in"') > 0 && botTs.indexOf('await logMsg(from, "in"') < botTs.indexOf("const s = await getSession(from);\n    if (profileName"), botTs.includes('if (s.step === "muted") { await mktMutedStop'), botTs.includes('if (s.step !== "muted" && !closed)')], [true, true, true], "otherwise the customer gets two answers");
+  check(G + ": picks", "no key, no dash and not Jordan's number in the pick functions", [/re_[A-Za-z0-9]{10}|EAA[A-Za-z0-9]{10}|[0-9a-f]{40}/.test(pickFn + optMail + pickSql), /[\u2013\u2014]/.test(pickFn), own827.test(pickFn + optMail + pickSql)], [false, false, false], "the repo is public");
   const bot900 = /613(?:[ \u00a0]|&nbsp;)?97(?:[ \u00a0]|&nbsp;)?7(?:[ \u00a0]|&nbsp;)?9(?:[ \u00a0]|&nbsp;)?00/;
   const studio = { "socios.html": socios, "StudioSetup": setup + setupI18n, "letters": read("../supabase/functions/letters/templates.ts"), "one-pager": read("../docs/studio-pitch-kit.md") };
   check(G + ": studios", "every studio surface gives both numbers: the bot and Jordan, the owner", Object.keys(studio).filter((k) => !own827.test(studio[k]) || !bot900.test(studio[k])), [], "Jordan, 26 Dec: B2B, customer service and the owner");

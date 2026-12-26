@@ -78,6 +78,13 @@
 //   it). Until the markets migration is applied the column does not exist:
 //   the read is made again without it and every request is Madrid's, so
 //   Madrid runs exactly as in v15 on either database.
+// v18 (26 Dec, Jordan: "Just get that done. That's so pivotal. Why can't the bot
+//   read that?"): each of the three options has a button that opens the bot
+//   with the pick written, and the studios offered are saved in wa_option_sets,
+//   so a pick on WhatsApp is read (20261226_option_picks.sql, option-pick).
+//   start({ optionsOnly: true }) runs timer A by email and nothing else. The
+//   options-email function does that with no key of its own in it, one minute
+//   ahead of this job, which then finds alternatives_sent_at set.
 //   GET ?key=<CRON_KEY>[&dry=1][&id=<request id>]
 
 import { marketingBlocked } from "../consent/status.ts";
@@ -95,9 +102,10 @@ const REPLY_TO = "support@massageclub.io";
 const LOGO_URL = "https://jglftdstrowwckwqmpue.supabase.co/storage/v1/object/public/branding/mc-avatar-cream.png";
 const APP = "https://book.massageclub.io";
 // v17 (26 Dec, Jordan: "For the B2C clients, it should only be the bot"): the
-// three-options email carries no WhatsApp number. A pick (1, 2 or 3) is made by
-// email: wa-bot does not know which studios that email offered, so a pick sent
-// there would be lost. Bring a bot link back only once the bot can read it.
+// three-options email never shows Jordan's own WhatsApp. v18: it opens the bot.
+const BOT_WA = "34613977900";
+// v18: timer A by email only (the options-email function).
+let OPTIONS_ONLY = false;
 let WA_TOKEN = "";
 // v14: wa-bot's ops key, for Jordan's copy of every studio message, and the
 // switch for the scanner-safe check page (see notify-whatsapp-request v18).
@@ -171,7 +179,7 @@ async function owedAnAnswer(phone: string, H: Record<string, string>): Promise<{
 // offer or a booking check-in would swallow the customer's tap.
 const PROTECTED_STEPS = ["await_offer", "await_reconfirm", "await_change", "human", "blocked"];
 
-const madridHour = (): number => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hour12: false }).format(new Date()));
+const madridHour = (at = new Date()): number => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hour12: false }).format(at));
 const madridStamp = (iso: string): string => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 
 const C = { page: "#F1EBE2", ink: "#262019", muted: "#8A7F73", clay: "#B85C38", cream: "#FAF6F0", line: "#F0E9E0", dash: "#E4D9CB" };
@@ -277,11 +285,14 @@ async function handleRequest(req: Request): Promise<Response> {
   const svcKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const H = { apikey: svcKey, Authorization: `Bearer ${svcKey}`, "Content-Type": "application/json" };
 
-  const hour = madridHour();
+  // v18: options-email runs a minute before this job's own cron, so its clock
+  // is two minutes ahead: whatever this job would send at :00, it has sent.
+  const lead = OPTIONS_ONLY ? 2 * 60 * 1000 : 0;
+  const hour = madridHour(new Date(Date.now() + lead));
   const quietHours = hour < 9 || hour >= 21;
   if (quietHours && !dry && !only) return new Response(JSON.stringify({ ok: true, skipped: "outside 09-21 Madrid" }), { headers: { "Content-Type": "application/json" } });
 
-  const now = Date.now();
+  const now = Date.now() + lead;
   const cutStuck = new Date(now - 60 * 60 * 1000).toISOString();
   const cutMax = new Date(now - 24 * 60 * 60 * 1000).toISOString();
   const cut2h = new Date(now - 2 * 60 * 60 * 1000).toISOString();
@@ -324,7 +335,7 @@ async function handleRequest(req: Request): Promise<Response> {
     // v14: only studios that really were emailed the offer (notify's
     // "auto-offered to:" list, or the customer's chosen studio once notify
     // emailed it), never one shut at that day or time, never for a day gone.
-    if (!dry && r.stage === "studio_asked" && !r.nudged_at && r.studio_asked_at && r.studio_asked_at < cut2h) {
+    if (!OPTIONS_ONLY && !dry && r.stage === "studio_asked" && !r.nudged_at && r.studio_asked_at && r.studio_asked_at < cut2h) {
       const names = String(r.stage_note || "").match(/auto-offered to:\s*([^;|]+)/i)?.[1]?.split(",").map((s: string) => s.trim()).filter(Boolean) || [];
       const chosenOnly = !names.length && !!r.partner_id && !!r.studio_offered_at;
       const targets = names.slice(0, 3).map((nm: string) => `business_name=eq.${encodeURIComponent(nm)}`);
@@ -405,7 +416,7 @@ async function handleRequest(req: Request): Promise<Response> {
     // ---------- D. Widen at 4h ----------
     // v14: notify's own offer email (imported), studios shut at that day or
     // time are skipped, and Jordan gets a copy of each email.
-    if (!dry && r.stage === "studio_asked" && !r.partner_id && !r.followup_sent_at && r.offer_token && r.studio_asked_at && r.studio_asked_at < cut4h) {
+    if (!OPTIONS_ONLY && !dry && r.stage === "studio_asked" && !r.partner_id && !r.followup_sent_at && r.offer_token && r.studio_asked_at && r.studio_asked_at < cut4h) {
       const m = await matchStudios(r, H, 6);
       const fresh = m.picks.filter((o) => !askedNote.includes(o.business_name.toLowerCase())).slice(0, 3);
       const widened: string[] = [];
@@ -438,7 +449,7 @@ async function handleRequest(req: Request): Promise<Response> {
     }
 
     // ---------- A + B. Customer alternatives after 1h of silence ----------
-    if (!r.alternatives_sent_at) {
+    if (!r.alternatives_sent_at && !(OPTIONS_ONLY && !r.contact_email)) {
       const m = await matchStudios(r, H, 6);
       const picks = m.picks.filter((o) => !askedNote.includes(o.business_name.toLowerCase())).slice(0, 3);
       if (dry) { entry.actions.push({ dryPicks: picks.map((o) => o.business_name) }); report.push(entry); continue; }
@@ -457,18 +468,25 @@ async function handleRequest(req: Request): Promise<Response> {
 
         if (r.contact_email) {
           // A. Email path (v4 behaviour, kept).
+          // v18: the email is claimed first, so it can never go out twice.
+          const claim = await (await fetch(`${SUPABASE_URL}/rest/v1/whatsapp_requests?id=eq.${r.id}&alternatives_sent_at=is.null`, { method: "PATCH", headers: { ...H, Prefer: "return=representation" }, body: JSON.stringify({ alternatives_sent_at: new Date().toISOString() }) })).json().catch(() => []);
+          if (!Array.isArray(claim) || !claim.length) { console.log(`[rescue] #${r.id} options email already claimed`); continue; }
+          // v18: what it offers, and the code that names it in the bot link. No
+          // code (the table is not there) means no bot link: a pick would be lost.
+          const saved = await (await fetch(`${SUPABASE_URL}/rest/v1/wa_option_sets?on_conflict=request_id&select=code`, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify({ request_id: r.id, picks: picks.map((o) => ({ id: o.id, name: o.business_name, svc: o.svc, duration: o.duration, price: o.price })), source: "email", sent_at: new Date().toISOString() }) })).json().catch(() => []);
+          const code = Array.isArray(saved) && saved[0]?.code ? String(saved[0].code) : "";
+          const waPick = (i: number) => `https://wa.me/${BOT_WA}?text=${encodeURIComponent(es ? `Hola, quiero la opción ${i + 1} para mi masaje (#${r.id}-${code})` : `Hi, I'd like option ${i + 1} for my massage request (#${r.id}-${code})`)}`;
+          const btn = (i: number) => code ? `<a href="${esc(waPick(i))}" style="display:inline-block;margin:10px 0 2px;background:#1FA855;color:#fff;font-size:13px;font-weight:700;text-decoration:none;padding:9px 18px;border-radius:999px;font-family:${SANS};">Choose ${i + 1} on WhatsApp · Elegir ${i + 1}</a>` : "";
           const nums = ["1️⃣", "2️⃣", "3️⃣"];
-          const cards = picks.map((o, i) => `<tr><td style="padding:0 0 10px;"><table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${C.line};border-radius:14px;background:${C.cream};"><tr><td style="padding:13px 16px;"><p style="margin:0;color:${C.ink};font-size:15px;font-weight:700;font-family:${SANS};">${nums[i]} ${esc(o.business_name)}</p><p style="margin:3px 0 0;color:${C.muted};font-size:12.5px;">${esc(o.area)}${o.google_rating != null ? ` · ★ ${esc(String(o.google_rating))}${o.google_reviews != null ? ` (${esc(String(o.google_reviews))})` : ""}` : ""}</p><p style="margin:6px 0 0;color:${C.ink};font-size:13.5px;font-weight:600;">${esc(o.svc)} · ${o.duration} min · €${o.price}</p></td></tr></table></td></tr>`).join("");
+          const cards = picks.map((o, i) => `<tr><td style="padding:0 0 10px;"><table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${C.line};border-radius:14px;background:${C.cream};"><tr><td style="padding:13px 16px;"><p style="margin:0;color:${C.ink};font-size:15px;font-weight:700;font-family:${SANS};">${nums[i]} ${esc(o.business_name)}</p><p style="margin:3px 0 0;color:${C.muted};font-size:12.5px;">${esc(o.area)}${o.google_rating != null ? ` · ★ ${esc(String(o.google_rating))}${o.google_reviews != null ? ` (${esc(String(o.google_reviews))})` : ""}` : ""}</p><p style="margin:6px 0 0;color:${C.ink};font-size:13.5px;font-weight:600;">${esc(o.svc)} · ${o.duration} min · €${o.price}</p>${btn(i)}</td></tr></table></td></tr>`).join("");
           const pickUrl = `mailto:${REPLY_TO}?subject=${encodeURIComponent(`My massage request (#${r.id})`)}&body=${encodeURIComponent("Hi, I'd like option ")}`;
-          const html = `<table width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.page};padding:36px 14px;font-family:${SANS};"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#fff;border-radius:20px;border:1px solid ${C.line};overflow:hidden;"><tr><td style="padding:26px 34px 0;text-align:center;"><img src="${LOGO_URL}" alt="" width="34" height="34" style="border-radius:50%;display:inline-block;"><p style="margin:9px 0 0;color:${C.ink};font-size:12px;font-weight:700;letter-spacing:3px;">MASSAGE&nbsp;CLUB</p></td></tr><tr><td style="padding:24px 34px 0;text-align:center;"><h1 style="margin:0;color:${C.ink};font-size:25px;line-height:1.25;font-family:${SERIF};font-weight:700;">${name ? esc(name) + ", still" : "Still"} working on your booking</h1><p style="margin:12px 0 0;color:${C.ink};font-size:14.5px;line-height:1.65;">Your studio has not come back to us yet. Rather than leave you waiting, here are three places that can take you, with real prices.</p><p style="margin:8px 0 0;color:${C.muted};font-size:13px;line-height:1.6;">Tu centro todavía no nos ha contestado. Para no hacerte esperar, aquí tienes tres opciones con precios reales.</p></td></tr><tr><td style="padding:20px 34px 0;"><table width="100%" cellpadding="0" cellspacing="0">${cards}</table></td></tr><tr><td style="padding:6px 34px 0;text-align:center;"><a href="${esc(pickUrl)}" style="display:inline-block;background:#1FA855;color:#fff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 30px;border-radius:999px;">Reply 1, 2 or 3 by email</a><p style="margin:10px 0 0;color:${C.muted};font-size:12.5px;">Or just reply to this email. · O responde a este email.</p></td></tr><tr><td style="padding:22px 34px 26px;"><div style="border-top:2px dashed ${C.dash};margin-bottom:14px;"></div><p style="margin:0;color:#B8AC9E;font-size:12px;text-align:center;">You pay the studio directly. No booking fee.<br>Pagas en el centro. Sin gastos de reserva.<br><a href="${APP}" style="color:${C.clay};text-decoration:none;">book.massageclub.io</a></p></td></tr></table></td></tr></table>`;
+          const html = `<table width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.page};padding:36px 14px;font-family:${SANS};"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#fff;border-radius:20px;border:1px solid ${C.line};overflow:hidden;"><tr><td style="padding:26px 34px 0;text-align:center;"><img src="${LOGO_URL}" alt="" width="34" height="34" style="border-radius:50%;display:inline-block;"><p style="margin:9px 0 0;color:${C.ink};font-size:12px;font-weight:700;letter-spacing:3px;">MASSAGE&nbsp;CLUB</p></td></tr><tr><td style="padding:24px 34px 0;text-align:center;"><h1 style="margin:0;color:${C.ink};font-size:25px;line-height:1.25;font-family:${SERIF};font-weight:700;">${name ? esc(name) + ", still" : "Still"} working on your booking</h1><p style="margin:12px 0 0;color:${C.ink};font-size:14.5px;line-height:1.65;">Your studio has not come back to us yet. Rather than leave you waiting, here are three places that can take you, with real prices.</p><p style="margin:8px 0 0;color:${C.muted};font-size:13px;line-height:1.6;">Tu centro todavía no nos ha contestado. Para no hacerte esperar, aquí tienes tres opciones con precios reales.</p></td></tr><tr><td style="padding:20px 34px 0;"><table width="100%" cellpadding="0" cellspacing="0">${cards}</table></td></tr><tr><td style="padding:6px 34px 0;text-align:center;">${code ? `<p style="margin:4px 0 0;color:${C.muted};font-size:12.5px;">Or <a href="${esc(pickUrl)}" style="color:${C.clay};">reply 1, 2 or 3 by email</a>. · O <a href="${esc(pickUrl)}" style="color:${C.clay};">responde 1, 2 o 3 por email</a>.</p>` : `<a href="${esc(pickUrl)}" style="display:inline-block;background:#1FA855;color:#fff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 30px;border-radius:999px;">Reply 1, 2 or 3 by email</a><p style="margin:10px 0 0;color:${C.muted};font-size:12.5px;">Or just reply to this email. · O responde a este email.</p>`}</td></tr><tr><td style="padding:22px 34px 26px;"><div style="border-top:2px dashed ${C.dash};margin-bottom:14px;"></div><p style="margin:0;color:#B8AC9E;font-size:12px;text-align:center;">You pay the studio directly. No booking fee.<br>Pagas en el centro. Sin gastos de reserva.<br><a href="${APP}" style="color:${C.clay};text-decoration:none;">book.massageclub.io</a></p></td></tr></table></td></tr></table>`;
           const lines = picks.map((o, i) => `${i + 1}. ${o.business_name} · ${o.area} · ${o.svc} ${o.duration} min · €${o.price}`);
-          const plain = [`${name ? name + ", still" : "Still"} working on your booking.`, `Your studio has not come back to us yet. Here are three places that can take you:`, ...lines, ``, `Reply 1, 2 or 3 to this email.`, `You pay the studio directly. No booking fee.`].join("\n");
+          const plain = [`${name ? name + ", still" : "Still"} working on your booking.`, `Your studio has not come back to us yet. Here are three places that can take you:`, ...lines, ``, ...(code ? picks.map((_o, i) => `Choose ${i + 1} on WhatsApp: ${waPick(i)}`) : []), code ? `Or reply 1, 2 or 3 to this email.` : `Reply 1, 2 or 3 to this email.`, `You pay the studio directly. No booking fee.`].join("\n");
           const res = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: FROM_EMAIL, to: [r.contact_email], reply_to: REPLY_TO, subject: "Still working on your massage, three options in the meantime", html, text: plain }) });
           console.log(`[rescue] email alternatives #${r.id} -> ${r.contact_email} status=${res.status}`);
-          if (res.ok) {
-            await fetch(`${SUPABASE_URL}/rest/v1/whatsapp_requests?id=eq.${r.id}`, { method: "PATCH", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify({ alternatives_sent_at: new Date().toISOString() }) });
-            entry.actions.push("customer emailed 3 alternatives");
-          }
+          if (res.ok) entry.actions.push("customer emailed 3 alternatives");
+          else await fetch(`${SUPABASE_URL}/rest/v1/whatsapp_requests?id=eq.${r.id}`, { method: "PATCH", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify({ alternatives_sent_at: null }) });
         } else if (r.client_phone) {
           // B. WhatsApp path for email-skippers — only inside their 24h window.
           const to = digitsOf(r.client_phone);
@@ -526,7 +544,7 @@ async function handleRequest(req: Request): Promise<Response> {
   // after their last activity so it stays inside the WhatsApp 24h window.
   const FLOW_STEPS = ["await_service", "await_day", "await_day_text", "await_time", "await_hour", "await_time_text", "await_area", "await_studio", "await_studio_text", "await_name", "await_email"];
   const flowReport: any[] = [];
-  if (!only) {
+  if (!only && !OPTIONS_ONLY) {
     const loSess = new Date(now - 23 * 60 * 60 * 1000).toISOString();
     const hiSess = new Date(now - 2 * 60 * 60 * 1000).toISOString();
     const cutReq = new Date(now - 72 * 60 * 60 * 1000).toISOString();
@@ -602,7 +620,7 @@ async function handleRequest(req: Request): Promise<Response> {
   // talk to is owed an answer by a person. v12: one email per person per day,
   // not one every 30 minutes. "❓ 1 customer is still waiting" went out 46
   // times in seven days, almost all of them about the same few people.
-  if (!dry && owedReport.length) {
+  if (!OPTIONS_ONLY && !dry && owedReport.length) {
     const since = new Date(now - 20 * 3600 * 1000).toISOString();
     const seenRows = await (await fetch(`${SUPABASE_URL}/rest/v1/funnel_events?event=eq.rescue_owed_alert&created_at=gt.${since}&select=phone`, { headers: H })).json().catch(() => []);
     const seen = new Set((Array.isArray(seenRows) ? seenRows : []).map((x: any) => String(x.phone || "")));
@@ -627,12 +645,13 @@ async function handleRequest(req: Request): Promise<Response> {
   return new Response(JSON.stringify({ ok: true, checked: due.length, leftAlone, owed: owedReport, report, flow: flowReport }, null, 2), { headers: { "Content-Type": "application/json" } });
 }
 
-export function start(opts: { cronKey: string; resendKey: string; waToken: string; phoneId?: string; opsKey?: string; studioCheckPage?: boolean }) {
+export function start(opts: { cronKey: string; resendKey: string; waToken?: string; phoneId?: string; opsKey?: string; studioCheckPage?: boolean; optionsOnly?: boolean }) {
+  OPTIONS_ONLY = opts.optionsOnly === true;
   CRON_KEY = opts.cronKey;
   RESEND_API_KEY = opts.resendKey;
   OPS_KEY = opts.opsKey || Deno.env.get("OPS_KEY") || "";
   CHECK_PAGE = opts.studioCheckPage === true;
-  WA_TOKEN = Deno.env.get("WHATSAPP_TOKEN") || opts.waToken;
+  WA_TOKEN = Deno.env.get("WHATSAPP_TOKEN") || opts.waToken || "";
   PHONE_ID = Deno.env.get("WHATSAPP_PHONE_ID") || opts.phoneId || PHONE_ID;
   GRAPH = `https://graph.facebook.com/v21.0/${PHONE_ID}/messages`;
   Deno.serve(handleRequest);
