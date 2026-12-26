@@ -16,7 +16,7 @@
 //   5. a studio's BAJA still goes to the letters path first; a customer's
 //      BAJA there, at any age, is an opt-out; an unknown number's is recorded
 //   6. the copy: the fixed notice, the buttons, no em dashes
-//   7. copy.ts stays pinned at 6715b8a and unchanged
+//   7. copy.ts stays pinned at 9b9163a and unchanged
 //   8. bot.ts and consent.ts parse
 //   9. ops "tpl" sends a MARKETING template only to a verified yes; Meta's
 //      131050 is recorded as a withdraw
@@ -539,9 +539,9 @@ const STOP_ES = "Hecho. Ya no te enviaremos ofertas ni recordatorios para volver
 // ---------------------------------------------------------------------------
 {
   const G = "7 copy.ts pin";
-  check(G, "bot.ts still imports copy.ts at 6715b8a", /from "https:\/\/raw\.githubusercontent\.com\/jordanjayhays-cpu\/your-massage-pass\/6715b8a\/supabase\/functions\/wa-bot\/copy\.ts"/.test(botSrc), true);
+  check(G, "bot.ts still imports copy.ts at 9b9163a", /from "https:\/\/raw\.githubusercontent\.com\/jordanjayhays-cpu\/your-massage-pass\/9b9163a\/supabase\/functions\/wa-bot\/copy\.ts"/.test(botSrc), true);
   try {
-    const pinned = execFileSync("git", ["show", "6715b8a:supabase/functions/wa-bot/copy.ts"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 24, stdio: ["ignore", "pipe", "ignore"] });
+    const pinned = execFileSync("git", ["show", "9b9163a:supabase/functions/wa-bot/copy.ts"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 24, stdio: ["ignore", "pipe", "ignore"] });
     check(G, "copy.ts is byte for byte the pinned one", pinned === fs.readFileSync(path.join(botDir, "copy.ts"), "utf8"), true);
   } catch { /* no git history here: the import check above still runs */ }
 }

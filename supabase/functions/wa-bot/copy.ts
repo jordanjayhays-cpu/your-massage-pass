@@ -656,6 +656,15 @@ export const HOURS: Record<string, { hours: string[]; label: string; labelEs: st
   time_afternoon: { hours: ["13:00", "14:00", "15:00", "16:00", "17:00"], label: "Afternoon (13-18)", labelEs: "Tarde (13-18)" },
   time_evening: { hours: ["18:00", "19:00", "20:00"], label: "Evening (18-21)", labelEs: "Noche (18-21)" },
 };
+// 26 Dec (Jordan: "part of our services is we'll attempt to ask for a discount
+// on your behalf. Doesn't mean we'll guarantee one", and "It should be every
+// customer"): said once, on the message that says the studios are being asked.
+// Never a figure here: a percentage or a price reaches the customer only after
+// the studio has confirmed it in writing (CLAUDE.md, Discounts).
+const DISCOUNT_LINE = {
+  en: "Part of our service is that we try to ask for a discount on your behalf. We can't guarantee one, but I'll let you know what they say.",
+  es: "Como parte de nuestro servicio, intentamos pedir un descuento en tu nombre. No podemos garantizarlo, pero te contaré lo que me digan.",
+};
 export const COPY: Record<string, any> = {
   en: {
     // v81 (Jordan, 12 Sept). The old opener made three claims about us before
@@ -775,7 +784,7 @@ export const COPY: Record<string, any> = {
     stages: { new: "Received. We are checking with the studio now.", studio_asked: "Sent to the studio. Waiting for them to confirm your time.", studio_replied: "The studio replied. We are finalising your time.", offered: "We sent you options. Reply with your choice.", confirmed: "Confirmed! Check the details in this chat or your email.", dismissed: "Closed.", cancelled: "Cancelled.", no_show: "Missed. Write here whenever you want to rebook." },
     statusLine: (svcN: string, when: string, studio: string, stage: string) => `${svcN}${when ? " · " + when : ""}${studio ? "\nStudio: " + studio : ""}\nStatus: ${stage}`,
     confirm: (n: string, sN: string, w: string, st: string, _id: number | null) =>
-      `Done, ${n}. ${sN}, ${w}, ${st}.\n\nI'm asking the studios right now and I'll write here the moment one confirms, usually within the hour when they're open. If nobody can do that time, I'll suggest another. You pay at the studio, no fee.`,
+      `Done, ${n}. ${sN}, ${w}, ${st}.\n\nI'm asking the studios right now and I'll write here the moment one confirms, usually within the hour when they're open. If nobody can do that time, I'll suggest another. You pay at the studio, no fee.\n\n${DISCOUNT_LINE.en}`,
     studioConfirmed: (n: string, studio: string, svcN: string, when: string) =>
       `Good news ${n}! *${studio}* confirmed your ${svcN} for *${when}*.\n\nYou pay the studio directly. Enjoy!\n\nMassage Club · book.massageclub.io`,
     priceInfo: "A 60 min relaxing massage is usually 50 to 85 EUR at the studio's listed price, depending on the studio and the type of massage; 90 min costs more. You get the exact price with the offer before you confirm, and you pay the studio directly. No fee from us.",
@@ -792,7 +801,7 @@ export const COPY: Record<string, any> = {
     goChanged: "No problem, nothing has been sent. Let's fix it.",
     goWaiting: "Nothing has gone out yet. Tap Yes and I ask the studios, or tell me what to change.",
     confirmLater: (n: string, sN: string, w: string, st: string, _id: number | null) =>
-      `Done, ${n}. ${sN}, ${w}, ${st}.\n\nThe studios are closed right now. I'll ask them the moment they open at 09:00 and write here as soon as one confirms. If nobody can do that time, I'll suggest another. You pay at the studio, no fee.`,
+      `Done, ${n}. ${sN}, ${w}, ${st}.\n\nThe studios are closed right now. I'll ask them the moment they open at 09:00 and write here as soon as one confirms. If nobody can do that time, I'll suggest another. You pay at the studio, no fee.\n\n${DISCOUNT_LINE.en}`,
     // v129 (26 Sept): the address. partnerCard has always looked it up and the
     // offer has always thrown it away, so somebody deciding whether to cross
     // Madrid was told a name and a neighbourhood and nothing else. 66 studio
@@ -958,7 +967,7 @@ export const COPY: Record<string, any> = {
     stages: { new: "Recibida. Estamos consultando con el centro.", studio_asked: "Enviada al centro. Esperando que confirmen tu hora.", studio_replied: "El centro ha respondido. Estamos cerrando tu hora.", offered: "Te enviamos opciones. Responde con tu elección.", confirmed: "¡Confirmada! Mira los detalles en este chat o tu email.", dismissed: "Cerrada.", cancelled: "Cancelada.", no_show: "No asististe. Escríbenos cuando quieras otra hora." },
     statusLine: (svcN: string, when: string, studio: string, stage: string) => `${svcN}${when ? " · " + when : ""}${studio ? "\nCentro: " + studio : ""}\nEstado: ${stage}`,
     confirm: (n: string, sN: string, w: string, st: string, _id: number | null) =>
-      `Listo, ${n}. ${sN}, ${w}, ${st}.\n\nEstoy preguntando a los centros ahora mismo y te escribo aquí en cuanto uno confirme, normalmente en menos de una hora si están abiertos. Si ninguno puede a esa hora, te propongo otra. Pagas en el centro, sin comisión.`,
+      `Listo, ${n}. ${sN}, ${w}, ${st}.\n\nEstoy preguntando a los centros ahora mismo y te escribo aquí en cuanto uno confirme, normalmente en menos de una hora si están abiertos. Si ninguno puede a esa hora, te propongo otra. Pagas en el centro, sin comisión.\n\n${DISCOUNT_LINE.es}`,
     studioConfirmed: (n: string, studio: string, svcN: string, when: string) =>
       `¡Buenas noticias ${n}! *${studio}* ha confirmado tu ${svcN} para *${when}*.\n\nPagas directamente en el centro. ¡Disfruta!\n\nMassage Club · book.massageclub.io`,
     priceInfo: "Un masaje relajante de 60 min suele costar entre 50 y 85 EUR según la tarifa del centro y el tipo de masaje; 90 min cuesta más. Te mandamos el precio exacto con la oferta antes de confirmar y pagas directamente en el centro. Sin comisión.",
@@ -971,7 +980,7 @@ export const COPY: Record<string, any> = {
     goChanged: "Sin problema, no hemos enviado nada. Lo cambiamos.",
     goWaiting: "Todavía no ha salido nada. Toca Sí y pregunto a los centros, o dime qué cambiamos.",
     confirmLater: (n: string, sN: string, w: string, st: string, _id: number | null) =>
-      `Listo, ${n}. ${sN}, ${w}, ${st}.\n\nAhora mismo los centros están cerrados. Les pregunto en cuanto abran a las 09:00 y te escribo aquí en cuanto uno confirme. Si ninguno puede a esa hora, te propongo otra. Pagas en el centro, sin comisión.`,
+      `Listo, ${n}. ${sN}, ${w}, ${st}.\n\nAhora mismo los centros están cerrados. Les pregunto en cuanto abran a las 09:00 y te escribo aquí en cuanto uno confirme. Si ninguno puede a esa hora, te propongo otra. Pagas en el centro, sin comisión.\n\n${DISCOUNT_LINE.es}`,
     // v129: ver la nota en la versión inglesa.
     offer: (n: string, studio: string, where: string, svcN: string, time: string, day: string, asked: string, addr = "") =>
       `Novedades sobre tu ${svcN}${n ? ", " + n : ""}:\n\n${studio}${where ? " (" + where + ")" : ""} puede atenderte a las ${time} ${day}.${addr ? "\n" + addr : ""}\n\n¿Te va bien?`,

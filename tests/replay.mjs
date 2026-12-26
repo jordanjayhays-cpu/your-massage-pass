@@ -4509,7 +4509,7 @@ for (const [msg, want, note] of [
   check(G + ": \"I'll tell you later\" still holds it", "Is Sol ok? I'll let you know", Q.reAskHeld({}, "await_area", "Is Sol ok? I'll let you know", T, typedHow("Is Sol ok? I'll let you know") !== "bare"), "later", "v200");
 
   // copy.ts stays pinned and the fallback agent knows the same-day rule.
-  check(G + ": copy.ts pin", "6715b8a", /\/6715b8a\/supabase\/functions\/wa-bot\/copy\.ts";/.test(botSrc), true, "new patterns and wording live in bot.ts");
+  check(G + ": copy.ts pin", "9b9163a", /\/9b9163a\/supabase\/functions\/wa-bot\/copy\.ts";/.test(botSrc), true, "new patterns and wording live in bot.ts");
   check(G + ": facts.md same-day rule", "facts", [facts.includes("a 60 minute massage must start\n  at least an hour from now and by 20:00 Madrid time. Most studios open at\n  11:00 or 12:00."), facts.includes("From 19:00 Madrid time there is nothing left for today"), facts.includes("(madrid_now in the\n  message)"), facts.includes("If you are not given the time, never say today still works or that it is\n  too late"), (facts.match(/Do not promise that the studio staff speak English/g) || []).length], [true, true, true, true, 1], "the language fact was already there, once");
   // Review (round 2, low): the hand-off contract shows the fields the bot sends.
   const contract = between(facts, "## The hand-off contract", "The agent answers within 15 seconds");
