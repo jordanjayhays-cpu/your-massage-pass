@@ -129,7 +129,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   sender_type: "", legal_sender_name: "", legal_sender_nif: "",
   return_name: "", return_street: "", return_postcode: "", return_city: "",
-  contact_email: "support@massageclub.io", contact_whatsapp: "+34 612 474 827", privacy_url: "",
+  contact_email: "support@massageclub.io", contact_whatsapp: "+34 613 977 900", privacy_url: "",
   print_spectrum: "grayscale", delivery_product: "cheap",
   price_estimate_eur: 0.97, max_price_per_letter: 3.0, vat_rate: 21,
   max_per_send: 20, daily_cap: 50, cooldown_days: 180,
@@ -246,7 +246,7 @@ export function validateSettingsPatch(patch: Record<string, unknown>): { ok: boo
     errors.push({ field: "contact_email", code: "contact_email", message: "The contact email printed for studios must be a massageclub.io address." });
   }
   if (typeof clean.contact_whatsapp === "string" && clean.contact_whatsapp && !/^\+[0-9 ]{8,20}$/.test(String(clean.contact_whatsapp))) {
-    errors.push({ field: "contact_whatsapp", code: "contact_whatsapp", message: "WhatsApp as +34 612 474 827." });
+    errors.push({ field: "contact_whatsapp", code: "contact_whatsapp", message: "WhatsApp as +34 613 977 900." });
   }
   return { ok: errors.length === 0, errors, clean: clean as Partial<Settings> };
 }

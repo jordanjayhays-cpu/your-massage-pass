@@ -59,7 +59,7 @@ Nos gustaría enviaros clientes. Funciona así:
 
 ${DRAFT_FEE_SENTENCE.es}
 
-Escanead el código QR para apuntaros en 2 minutos, o escribidme por WhatsApp al +34 612 474 827.
+Escanead el código QR para apuntaros en 2 minutos, o escribid por WhatsApp a atención al cliente, +34 613 977 900, o a mí, el dueño, +34 612 474 827.
 
 Un saludo,
 Jordan, de Massage Club`;
@@ -75,7 +75,7 @@ We'd like to send you customers. It works like this:
 
 ${DRAFT_FEE_SENTENCE.en}
 
-Scan the QR code to sign up in 2 minutes, or message me on WhatsApp at +34 612 474 827.
+Scan the QR code to sign up in 2 minutes, or message customer service on WhatsApp, +34 613 977 900, or me, the owner, +34 612 474 827.
 
 Best regards,
 Jordan, from Massage Club`;

@@ -18,9 +18,12 @@ import {
 import { MASSAGE_CLUB_WA } from "@/app/lib/whatsapp";
 
 
-// Studio help goes to the bot number, never Jordan's own phone (Jordan, 26 Dec:
-// "It should only be the bot"). helpWaHref must open with the words wa-bot's
+// Studios get two numbers (Jordan, 26 Dec: "one for customer service, and then
+// one for the owner, which would be me"): the bot, and Jordan's own WhatsApp.
+// Never show OWNER_WA to a customer. helpWaHref must open with the words wa-bot's
 // SOCIOS_HELLO_RE reads, so an unknown number is taken as a studio, not a customer.
+const OWNER_WA = "34612474827";
+const OWNER_WA_DISPLAY = "+34 612 47 48 27";
 
 const MASSAGE_TYPES = ["Relax", "Therapeutic", "Swedish", "Deep Tissue", "Sports", "Thai", "Balinese", "Ayurvedic", "Lomi Lomi", "Hot Stone", "Aromatherapy", "Reflexology", "Shiatsu", "Kobido", "Craneo-Facial", "Lymphatic", "Prenatal", "Couples", "4 Hands", "Express", "Ritual", "Hammam", "Body", "Physiotherapy", "Facial", "Spa Day", "Other"];
 const DAYS = [
@@ -1159,6 +1162,10 @@ function StudioSetupInner() {
               {t("partner.studioSetup.oneStepHelp")}
             </a>
             <p className="text-xs text-[#9E9387]">{t("partner.studioSetup.oneStepHelpSub")}</p>
+            <p className="text-xs text-[#9E9387]">
+              {t("partner.studioSetup.oneStepOwner")}{" "}
+              <a href={`https://wa.me/${OWNER_WA}`} target="_blank" rel="noopener noreferrer" className="font-medium text-[#B85C38] hover:underline">{OWNER_WA_DISPLAY}</a>
+            </p>
           </div>
 
           <div className="text-center pt-2">

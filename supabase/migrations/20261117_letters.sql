@@ -54,7 +54,7 @@ create table if not exists public.letter_settings (
   return_postcode       text not null default '' check (return_postcode = '' or return_postcode ~ '^[0-9]{5}$'),
   return_city           text not null default '',
   contact_email         text not null default 'support@massageclub.io',
-  contact_whatsapp      text not null default '+34 612 474 827',
+  contact_whatsapp      text not null default '+34 613 977 900',
   privacy_url           text not null default ''
                         check (privacy_url = '' or privacy_url ~ '^https://(book\.)?massageclub\.io/[A-Za-z0-9/_#?=.-]*$'),
   print_spectrum        text not null default 'grayscale' check (print_spectrum in ('grayscale', 'color')),

@@ -4556,9 +4556,8 @@ for (const [msg, want, note] of [
 // Bot number (Jordan, 24 Nov: "i shouldn't have to report everything from my
 // convos, this should be rare not expectations"). Our own surfaces send
 // studios to the bot number, which the bot can read, never to Jordan's own
-// 827 phone, which it cannot. 26 Dec (Jordan: "It should only be the bot"):
-// /socios, /studio-setup, bot.html and the rescue email moved too. The letters
-// and the studio one-pager still print 827.
+// 827 phone, which it cannot.
+// 26 Dec: customers see only the bot; studios see the bot and Jordan as owner.
 // ---------------------------------------------------------------------------
 {
   const fs = await import("node:fs");
@@ -4575,20 +4574,26 @@ for (const [msg, want, note] of [
   check(G + ": own827", "the 827 matcher finds every spelling, and not the bot number", [
     "34612474827", "612474827", "+34 612 474 827", "612 47 48 27", "+34&nbsp;612&nbsp;474&nbsp;827", "+34\\u00a0612\\u00a0474\\u00a0827", "+34\u00a0612\u00a047\u00a048\u00a027", "34613977900", "+34 613 97 79 00",
   ].map((x) => own827.test(x)), [true, true, true, true, true, true, true, false, false], "review nit: it missed 612474827 and 612 47 48 27");
-  // 26 Dec: wa-bot has run bot.ts v216+ since November (live pin 5187783, v223),
-  // so the held /socios repoint is done and 827 is on no page or email we send.
+  // 26 Dec (Jordan: "For the B2C clients, it should only be the bot"; studios get
+  // "one for customer service, and then one for the owner, which would be me").
   const setup = read("../src/app/screens/StudioSetup.tsx");
+  const setupI18n = read("../src/app/lib/studioSetupI18n.ts");
   const rescue = read("../supabase/functions/stuck-booking-rescue/index.ts");
-  const surfaces = {
-    "public/socios.html": socios, "public/bot.html": read("../public/bot.html"), "public/go.html": read("../public/go.html").replace("(\"612 474 827\")", ""),
-    "StudioSetup.tsx": setup, "studioSetupI18n.ts": read("../src/app/lib/studioSetupI18n.ts"),
-    "en.json": read("../src/i18n/en.json"), "es.json": read("../src/i18n/es.json"), "privacy": read("../src/pages/Privacy.tsx"), "index.html": read("../index.html"),
+  const customer = {
+    "public/go.html": read("../public/go.html").replace("(\"612 474 827\")", ""), "public/bot.html": read("../public/bot.html"),
+    "StudioBookingPage.tsx": read("../src/app/screens/StudioBookingPage.tsx"), "BookFlowWizard.tsx": read("../src/components/BookFlowWizard.tsx"), "BookingCard.tsx": read("../src/pages/BookingCard.tsx"),
+    "whatsapp.ts": read("../src/app/lib/whatsapp.ts"), "privacy": read("../src/pages/Privacy.tsx"), "index.html": read("../index.html"),
+    "rescue email": rescue.split("\n").filter((l) => !l.includes('d === "15622355063"')).join("\n"),
   };
-  check(G + ": pages", "no page shows Jordan's own number", Object.keys(surfaces).filter((k) => own827.test(surfaces[k])), [], "Jordan, 26 Dec: \"It should only be the bot\"");
-  check(G + ": socios.html", "every WhatsApp button opens the bot", (socios.match(/const WA_NUM = "(\d+)";/) || [])[1] || "", "34613977900", "");
-  check(G + ": rescue email", "the WhatsApp link is the bot, and a pick goes by email", [(rescue.match(/^const WA = "(\d+)";/m) || [])[1] || "", /I'd like option[^\n]*wa\.me|wa\.me[^\n]*like option/.test(rescue)], ["34613977900", false], "the bot greets an unmet web customer with the massage list, so a pick there is lost");
+  check(G + ": customers", "no customer page or email shows Jordan's own number", Object.keys(customer).filter((k) => own827.test(customer[k])), [], "Jordan, 26 Dec: B2C, only the bot");
+  check(G + ": rescue email", "no WhatsApp link: a pick goes by email", [/wa\.me/.test(rescue), rescue.includes("Reply 1, 2 or 3 by email")], [false, true], "the bot does not know which studios that email offered, so a pick there is lost");
+  const bot900 = /613(?:[ \u00a0]|&nbsp;)?97(?:[ \u00a0]|&nbsp;)?7(?:[ \u00a0]|&nbsp;)?9(?:[ \u00a0]|&nbsp;)?00/;
+  const studio = { "socios.html": socios, "StudioSetup": setup + setupI18n, "letters": read("../supabase/functions/letters/templates.ts"), "one-pager": read("../docs/studio-pitch-kit.md") };
+  check(G + ": studios", "every studio surface gives both numbers: the bot and Jordan, the owner", Object.keys(studio).filter((k) => !own827.test(studio[k]) || !bot900.test(studio[k])), [], "Jordan, 26 Dec: B2B, customer service and the owner");
+  check(G + ": socios.html", "saves, fallback and the customer service button open the bot; one button opens the owner", [(socios.match(/const WA_NUM = "(\d+)";/) || [])[1] || "", (socios.match(/const WA_OWNER = "(\d+)";/) || [])[1] || "", (socios.match(/data-wa-owner target/g) || []).length], ["34613977900", "34612474827", 1], "");
   const reOf = (n) => { const m = botSrc.match(new RegExp("^const " + n + " = /(.+)/([a-z]*);", "m")); return m ? new RegExp(m[1], m[2]) : /$^/; };
-  check(G + ": rescue email", "wa-bot reads the prefilled text as this request", ("Hi, it's Ana. I asked for a massage on the website (#133).".match(reOf("WEB_HANDOFF_RE")) || [])[1] || "", "133", "");
+  // booking-ack is not in this repo; this is the text its WhatsApp button prefills.
+  check(G + ": booking-ack", "wa-bot reads the prefilled text as this request", ["Hi, it's Ana. I asked for a massage on the website (#133).", "Hola, soy Ana. He pedido un masaje en la web (#133)."].map((x) => (x.match(reOf("WEB_HANDOFF_RE")) || [])[1] || ""), ["133", "133"], "");
   const hello = [...setup.matchAll(/`(Hola, Massage Club\. Somos .*)`\r?\n/g)].map((m) => m[1])[0] || "";
   const fill = (biz) => hello.replace(/\$\{sourceData\?\.business_name \? `\$\{sourceData\.business_name\}(, un negocio de masajes)` : "(un negocio de masajes)"\}/, (_, a1, b1) => biz ? biz + a1 : b1);
   check(G + ": studio-setup", "\"set it up for me\" reaches the bot as a studio, never the customer flow", ["Calma", ""].map((x) => reOf("SOCIOS_HELLO_RE").test(fill(x))), [true, true], "");

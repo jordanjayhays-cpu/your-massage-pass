@@ -822,7 +822,8 @@ body.noscroll{overflow:hidden}
       <p><b data-t="contactName"></b><span data-t="contactLine"></span></p>
     </div>
     <div class="reach">
-      <a class="wa" data-wa-contact target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg><span>WhatsApp +34&nbsp;613&nbsp;977&nbsp;900</span></a>
+      <a class="wa" data-wa-contact target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg><span><span data-t="reachCs"></span> +34&nbsp;613&nbsp;977&nbsp;900</span></a>
+      <a class="wa" data-wa-owner target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg><span><span data-t="reachOwner"></span> +34&nbsp;612&nbsp;474&nbsp;827</span></a>
       <a href="mailto:jordan@massageclub.io"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg><span>jordan@massageclub.io</span></a>
     </div>
     <p class="seeus"><span data-t="seeUs"></span> <a href="https://book.massageclub.io" target="_blank" rel="noopener">book.massageclub.io</a></p>
@@ -843,7 +844,8 @@ const SAVE_URL = API + "?socios=1";
 const FORM_VERSION = "socios-2026-10-18";
 const TERMS_VERSION = "2026-10-19";
 // The number studios get confirmed bookings from (the bot line).
-const WA_NUM = "34613977900";
+const WA_NUM = "34613977900";       // customer service: the bot, for every save, fallback and «ocupado»
+const WA_OWNER = "34612474827";     // Jordan, the owner: studios only, in "Quiénes somos" (Jordan, 26 Dec)
 const MAIL_TO = "jordan@massageclub.io";
 
 const q = new URLSearchParams(location.search);
@@ -1076,6 +1078,7 @@ const T = {
     contactTitle: "Quiénes somos",
     contactName: "Jordan, de Massage Club",
     contactLine: "Llevo Massage Club desde Madrid. ¿Dudas? Escribidme.",
+    reachCs: "Atención al cliente:", reachOwner: "Jordan, el dueño:",
     seeUs: "Así nos ven los clientes:",
 
     msgHello: "Hola, Massage Club. Somos {n}, un negocio de masajes.",
@@ -1279,6 +1282,7 @@ const T = {
     contactTitle: "Who we are",
     contactName: "Jordan, from Massage Club",
     contactLine: "I run Massage Club from Madrid. Questions? Write to me.",
+    reachCs: "Customer service:", reachOwner: "Jordan, the owner:",
     seeUs: "How customers see us:",
 
     msgHello: "Hello, Massage Club. We are {n}, a massage business.",
@@ -1908,6 +1912,7 @@ function paintContact() {
   const name = val("name");
   const hello = name ? t("contactHello", { n: name }) : t("contactHello0");
   document.querySelectorAll("[data-wa-contact]").forEach((a) => { a.href = waLink(hello); });
+  document.querySelectorAll("[data-wa-owner]").forEach((a) => { a.href = waLink(hello).replace(WA_NUM, WA_OWNER); });
   $("reachWa").href = "mailto:" + MAIL_TO + "?subject=" + encodeURIComponent(name ? "Massage Club: " + name : "Massage Club") + "&body=" + encodeURIComponent(hello);
 }
 
