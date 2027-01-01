@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Massage Club</title>
+<style>
+:root{--page:#F1EBE2;--card:#fff;--ink:#262019;--muted:#6F6459;--clay:#B85C38;--line:#E4D9CB;--spring:cubic-bezier(.34,1.4,.5,1)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--ink);font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:420px;margin:0 auto;padding:calc(28px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom))}
+.brand{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:700;letter-spacing:3px;margin-bottom:22px}
+.brand img{width:32px;height:32px;border-radius:50%}
+.card{background:var(--card);border-radius:22px;padding:24px;animation:in .45s var(--spring) both}
+@keyframes in{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+h1{font:700 30px/1.15 Georgia,'Times New Roman',serif;margin:0}
+p{margin:10px 0 0;font-size:16px;line-height:1.45;color:var(--muted)}
+p.ink{color:var(--ink)}
+button{appearance:none;font:inherit;cursor:pointer;touch-action:manipulation;transition:transform .35s var(--spring),background .15s,color .15s,opacity .15s}
+button:active{transform:scale(.95);transition-duration:.06s}
+button:focus-visible{outline:3px solid #E2A98D;outline-offset:2px}
+button[disabled]{opacity:.55;pointer-events:none}
+.big{display:block;width:100%;border-radius:999px;padding:17px 16px;font-size:18px;font-weight:700;border:1px solid var(--clay);background:var(--clay);color:#fff;margin-top:22px}
+.big.two{background:#fff;color:var(--ink);border-color:var(--line);margin-top:10px}
+.link{display:block;margin:18px auto 0;padding:10px;background:none;border:0;color:var(--muted);font-size:15px;text-decoration:underline}
+.row{display:flex;gap:8px;overflow-x:auto;margin:18px -24px 0;padding:2px 24px 8px;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.chip{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:14px;padding:14px 8px;font-size:16px;font-weight:600;white-space:nowrap}
+.row .chip{padding:12px 16px;flex:none}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.tick{width:52px;height:52px;border-radius:50%;background:#E6F4EA;color:#1A7F42;display:grid;place-items:center;font-size:26px;margin-bottom:16px;animation:pop .5s var(--spring) both}
+@keyframes pop{from{transform:scale(.4)}to{transform:none}}
+.err{color:#9A3B1E}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><img src="https://jglftdstrowwckwqmpue.supabase.co/storage/v1/object/public/branding/mc-avatar-cream.png" alt="">MASSAGE CLUB</div>
+  <div id="card" class="card" aria-live="polite"><p>…</p></div>
+</main>
+<script>
+// One booking, two taps at most. Opening this page changes nothing: only the
+// buttons do. The link carries its own signature, checked on the server.
+(function () {
+  var API = "https://jglftdstrowwckwqmpue.supabase.co/functions/v1/booking-tap";
+  var q = new URLSearchParams(location.search), t = q.get("t") || "", step = q.get("a") === "change" ? "change" : "main";
+  var card = document.getElementById("card"), b = null, day = 0, busy = false, failed = false;
+  var T = {
+    en: { yes: "Confirm", change: "Change", other: "Pick another time", cancel: "Cancel the booking", back: "Keep my time", booked: "You're all set", see: "See you then.", asking: function (s, x) { return "We're asking " + s + " about " + x + "."; }, stands: function (x) { return "Your " + x + " stays yours until they say yes. We'll send you their answer."; }, sure: "Cancel this booking?", sureYes: "Yes, cancel it", cancelling: "We've got it", cancellingP: "We'll cancel it and send you one message when it's done.", cancelled: "This booking is cancelled", past: "This massage has already happened", gone: "This link no longer works", goneP: "Your booking hasn't changed.", fail: "That didn't go through. Please tap again." },
+    es: { yes: "Confirmar", change: "Cambiar", other: "Elige otra hora", cancel: "Cancelar la reserva", back: "Dejarlo como está", booked: "Todo listo", see: "Nos vemos entonces.", asking: function (s, x) { return "Le preguntamos a " + s + " por " + x + "."; }, stands: function (x) { return "Tu hora (" + x + ") sigue siendo tuya hasta que digan que sí. Te enviaremos su respuesta."; }, sure: "¿Cancelar esta reserva?", sureYes: "Sí, cancelar", cancelling: "Recibido", cancellingP: "La cancelaremos y te enviaremos un mensaje cuando esté hecho.", cancelled: "Esta reserva está cancelada", past: "Este masaje ya ha pasado", gone: "Este enlace ya no funciona", goneP: "Tu reserva no ha cambiado.", fail: "No se ha enviado. Toca otra vez." }
+  };
+  function el(tag, text, cls, tap) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (tap) { e.type = "button"; e.addEventListener("click", tap); } return e; }
+  function show(nodes) { card.textContent = ""; nodes.forEach(function (n) { if (n) card.appendChild(n); }); if (failed) card.appendChild(el("p", L().fail, "err")); card.style.animation = "none"; void card.offsetWidth; card.style.animation = ""; }
+  function L() { return T[b && b.lang === "es" ? "es" : "en"]; }
+  function call(body) {
+    if (busy) return; busy = true; failed = false;
+    card.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+    body.t = t;
+    fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { busy = false; if (j.state === "error" || !j.state) throw 0; b = j; if (body.a !== "view") step = "main"; draw(); })
+      .catch(function () { busy = false; failed = true; draw(); });
+  }
+  function facts() { return [el("h1", b.day + ", " + b.time), el("p", b.studio, "ink"), el("p", b.address), b.price ? el("p", b.price) : null]; }
+  function go(s) { return function () { step = s; failed = false; draw(); }; }
+  function draw() {
+    var l = L();
+    if (!b) return show([el("button", failed ? "↻" : "…", "big two", function () { call({ a: "view" }); })]);
+    document.documentElement.lang = b.lang || "en";
+    if (!b.ok) return show([el("h1", l.gone), el("p", l.goneP)]);
+    if (b.state === "cancelled") return show([el("h1", l.cancelled)]);
+    if (b.state === "past") return show([el("h1", l.past)]);
+    if (b.state === "gone") return show([el("h1", l.gone)]);
+    if (b.state === "cancelling") return show([el("h1", l.cancelling), el("p", l.cancellingP)]);
+    if (b.state === "changing") return show([el("h1", l.asking(b.studio, b.wants.day + ", " + b.wants.time)), el("p", l.stands(b.day + ", " + b.time)), el("button", l.back, "big two", function () { call({ a: "yes" }); })]);
+    if (step === "sure") return show([el("h1", l.sure), el("p", b.day + ", " + b.time + ". " + b.studio), el("button", l.sureYes, "big", function () { call({ a: "cancel" }); }), el("button", l.back, "big two", go("main"))]);
+    if (step === "change" && b.options.length) {
+      var row = el("div", "", "row"), grid = el("div", "", "grid");
+      var fill = function () {
+        grid.textContent = "";
+        b.options[day].times.forEach(function (x) { grid.appendChild(el("button", x, "chip", function () { this.setAttribute("aria-pressed", "true"); call({ a: "change", day: b.options[day].day, time: x }); })); });
+        Array.prototype.forEach.call(row.children, function (c, i) { c.setAttribute("aria-pressed", String(i === day)); });
+      };
+      b.options.forEach(function (o, i) { row.appendChild(el("button", o.label, "chip", function () { day = i; fill(); })); });
+      show([el("h1", l.other), row, grid, el("button", l.back, "big two", go("main")), el("button", l.cancel, "link", go("sure"))]);
+      fill(); return;
+    }
+    if (b.state === "confirmed") return show([el("div", "✓", "tick"), el("h1", l.booked), el("p", b.day + ", " + b.time, "ink"), el("p", b.studio + ", " + b.address), b.price ? el("p", b.price) : null, el("button", l.change, "link", go(b.options.length ? "change" : "sure"))]);
+    show(facts().concat([el("button", l.yes, "big", function () { call({ a: "yes" }); }), el("button", l.change, "big two", go(b.options.length ? "change" : "sure"))]));
+  }
+  call({ a: "view" });
+})();
+</script>
+</body>
+</html>
